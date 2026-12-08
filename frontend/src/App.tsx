@@ -38,6 +38,7 @@ export default function App() {
   const [simMessage, setSimMessage] = useState("akka me boss wa gahanna ba wage, mokada karanne?");
   const [ytVideoId, setYtVideoId] = useState("");
   const [apiKeysInput, setApiKeysInput] = useState("");
+  const [tunnelBaseUrl, setTunnelBaseUrl] = useState<string>("");
   const [statusNote, setStatusNote] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -70,6 +71,16 @@ export default function App() {
     window.addEventListener("pointerdown", onFirstClick, { once: true });
     return () => window.removeEventListener("pointerdown", onFirstClick);
   }, []);
+
+  useEffect(() => {
+    if (isOverlay) return;
+    fetch(`${API_BASE}/api/tunnel/url`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.url) setTunnelBaseUrl(d.url);
+      })
+      .catch(() => {});
+  }, [isOverlay]);
 
   const playNextInQueue = async () => {
     if (playingRef.current || queueRef.current.length === 0) return;
@@ -278,6 +289,28 @@ export default function App() {
   }
 
   const obsUrl = `${window.location.origin}/?mode=overlay&channel=${encodeURIComponent(channel)}`;
+  const publicObsUrl = tunnelBaseUrl
+    ? `${tunnelBaseUrl}/?mode=overlay&channel=${encodeURIComponent(channel)}`
+    : "";
+
+  const handleGetTunnelLink = async () => {
+    setBusy(true);
+    setStatusNote("Public tunnel link එක ගන්නවා...");
+    try {
+      const res = await fetch(`${API_BASE}/api/tunnel/start`, { method: "POST" });
+      const data = await res.json();
+      if (data?.url) {
+        setTunnelBaseUrl(data.url);
+        setStatusNote("Public OBS link ready!");
+      } else {
+        setStatusNote("Tunnel start කරන්න බැරි වුණා.");
+      }
+    } catch {
+      setStatusNote("Tunnel service connect කරන්න බැරි වුණා.");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <div style={{ maxWidth: "1080px", margin: "0 auto", padding: "24px", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "24px", alignItems: "start" }}>
@@ -326,7 +359,7 @@ export default function App() {
           <p style={{ margin: "0 0 10px", fontSize: "13px", color: "var(--muted)" }}>
             Streamer ගේ OBS Studio එකේ Browser Source එකට මේ link එක දාන්න (Background එක transparent):
           </p>
-          <div style={{ display: "flex", gap: "8px" }}>
+          <div style={{ display: "flex", gap: "8px", marginBottom: "10px" }}>
             <input
               readOnly
               value={obsUrl}
@@ -335,6 +368,30 @@ export default function App() {
             <button
               onClick={() => navigator.clipboard.writeText(obsUrl)}
               style={{ padding: "10px 14px", borderRadius: "10px", border: "none", background: "var(--accent-2)", color: "#fff", cursor: "pointer", fontWeight: 600 }}
+            >
+              Copy
+            </button>
+          </div>
+          <p style={{ margin: "0 0 6px", fontSize: "12px", color: "#7dd3fc" }}>
+            🌐 Public Tunnel URL (වෙනත් PC එකක Streamer ගේ OBS එකට දෙන්න):
+          </p>
+          <div style={{ display: "flex", gap: "8px" }}>
+            <input
+              readOnly
+              value={publicObsUrl || "Get Link click කරන්න..."}
+              style={{ flex: 1, padding: "9px 10px", borderRadius: "10px", border: "1px solid var(--border)", background: "#101220", color: publicObsUrl ? "#4ade80" : "var(--muted)", fontSize: "12px" }}
+            />
+            <button
+              disabled={busy}
+              onClick={handleGetTunnelLink}
+              style={{ padding: "9px 12px", borderRadius: "10px", border: "none", background: "#0ea5e9", color: "#fff", cursor: "pointer", fontWeight: 600, fontSize: "12px" }}
+            >
+              Get Link
+            </button>
+            <button
+              disabled={!publicObsUrl}
+              onClick={() => navigator.clipboard.writeText(publicObsUrl)}
+              style={{ padding: "9px 12px", borderRadius: "10px", border: "none", background: "var(--accent-2)", color: "#fff", cursor: "pointer", fontWeight: 600, fontSize: "12px" }}
             >
               Copy
             </button>

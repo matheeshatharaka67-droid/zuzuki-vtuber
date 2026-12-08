@@ -1,7 +1,10 @@
+import asyncio
 import os
+import subprocess
 import sys
 from collections import defaultdict
 from pathlib import Path
+import httpx
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
@@ -173,6 +176,50 @@ async def save_keys(req: SaveKeysRequest) -> dict:
     ai_brain.reload_client(keys)
     reload_tts_clients(keys)
     return {"ok": True, "count": len(keys)}
+
+
+async def _fetch_quicktunnel_url() -> str | None:
+    try:
+        async with httpx.AsyncClient(timeout=1.5) as client:
+            res = await client.get("http://127.0.0.1:20241/quicktunnel")
+            if res.status_code == 200:
+                host = res.json().get("hostname")
+                if host:
+                    return f"https://{host}"
+    except Exception:
+        pass
+    return None
+
+
+@app.get("/api/tunnel/url")
+async def get_tunnel_url() -> dict:
+    url = await _fetch_quicktunnel_url()
+    return {"ok": bool(url), "url": url}
+
+
+@app.post("/api/tunnel/start")
+async def start_tunnel() -> dict:
+    existing = await _fetch_quicktunnel_url()
+    if existing:
+        return {"ok": True, "url": existing}
+
+    cf_exe = Path(__file__).resolve().parent.parent.parent / "cloudflared.exe"
+    if not cf_exe.is_file():
+        return {"ok": False, "url": None, "error": "cloudflared.exe not found"}
+
+    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    subprocess.Popen(
+        [str(cf_exe), "tunnel", "--no-autoupdate", "--url", "http://localhost:5173"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        creationflags=creationflags,
+    )
+    for _ in range(16):
+        await asyncio.sleep(0.5)
+        url = await _fetch_quicktunnel_url()
+        if url:
+            return {"ok": True, "url": url}
+    return {"ok": False, "url": None, "error": "Tunnel startup timed out"}
 
 
 # Serve built frontend static files when running in single-container cloud or PyInstaller desktop mode
