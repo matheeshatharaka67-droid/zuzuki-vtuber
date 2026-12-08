@@ -64,27 +64,30 @@ class YouTubeChatManager:
         cooldown_seconds: float,
     ) -> None:
         last_processed = 0.0
-        try:
-            chat = await asyncio.to_thread(
-                pytchat.create, video_id=video_id, interruptable=False
-            )
-            while chat.is_alive() and not self._stop_flags.get(channel, False):
-                items = await asyncio.to_thread(lambda: chat.get().sync_items())
-                for item in items:
-                    now = asyncio.get_event_loop().time()
-                    msg = (item.message or "").strip()
-                    if not msg:
-                        continue
-                    # Bypass cooldown for abusive messages and likely questions so they are never skipped
-                    if is_abusive_message(msg) or is_likely_question_or_mention(msg) or (now - last_processed >= cooldown_seconds):
-                        last_processed = now
-                        logger.info("[YT %s] %s: %s", channel, item.author.name, msg)
-                        await on_message(channel, item.author.name, msg)
-                await asyncio.sleep(0.5)
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:
-            logger.exception("YouTube chat listener error for %s: %s", channel, exc)
+        while not self._stop_flags.get(channel, False):
+            try:
+                chat = await asyncio.to_thread(
+                    pytchat.create, video_id=video_id, interruptable=False
+                )
+                while chat.is_alive() and not self._stop_flags.get(channel, False):
+                    items = await asyncio.to_thread(lambda: chat.get().sync_items())
+                    for item in items:
+                        now = asyncio.get_event_loop().time()
+                        msg = (item.message or "").strip()
+                        if not msg:
+                            continue
+                        # Bypass cooldown for abusive messages and likely questions so they are never skipped
+                        if is_abusive_message(msg) or is_likely_question_or_mention(msg) or (now - last_processed >= cooldown_seconds):
+                            last_processed = now
+                            logger.info("[YT %s] %s: %s", channel, item.author.name, msg)
+                            await on_message(channel, item.author.name, msg)
+                    await asyncio.sleep(0.5)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.warning("YouTube chat listener error for %s (%s), reconnecting in 3s...", channel, exc)
+            if not self._stop_flags.get(channel, False):
+                await asyncio.sleep(3.0)
 
 
 yt_chat_manager = YouTubeChatManager()
