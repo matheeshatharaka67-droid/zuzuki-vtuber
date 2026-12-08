@@ -11,9 +11,9 @@ Emotion = Literal["neutral", "happy", "excited", "surprised", "thinking"]
 VALID_EMOTIONS: set[str] = {"neutral", "happy", "excited", "surprised", "thinking"}
 
 PROFANITY_PATTERN = re.compile(
-    r"(wesi|vesi|badda|baduwa|huko|huka|hutta|huththa|huththi|pakaya|pako|paka|ponnaya|"
-    r"balla|balli|ballo|kiri\s*kari|kariya|kariyo|kari\b|thota|umbata|ammat|gon\b|gona|"
-    r"modaya|haraka|buruwa|kalakanni|napunsaka|fuck|bitch|shit|asshole|slut|whore|"
+    r"(\b(?:wesi|vesi|badda|baduwa|huko|huka|hutta|huththa|huththi|pakaya|pako|paka|ponnaya|"
+    r"balla|balli|ballo|kiri\s*kari|kariya|kariyo|kari|gon|gona|"
+    r"modaya|haraka|buruwa|kalakanni|napunsaka|fuck|fucking|bitch|shit|asshole|slut|whore)\b|"
     r"වේසි|බඩුව|බැල්ලි|හුක|හුත්ත|පකයා|පොන්නයා|බල්ලා|බල්ලෝ|කැරියා|ගොන්|මෝඩයා|හරකා|බූරුවා|කාලකන්නි)",
     re.IGNORECASE,
 )
