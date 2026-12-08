@@ -1,0 +1,236 @@
+import json
+import re
+import time
+from collections import defaultdict, deque
+from typing import Any, Literal
+from google import genai
+from google.genai import types
+from app.config import settings
+
+Emotion = Literal["neutral", "happy", "excited", "surprised", "thinking"]
+VALID_EMOTIONS: set[str] = {"neutral", "happy", "excited", "surprised", "thinking"}
+
+PROFANITY_PATTERN = re.compile(
+    r"(wesi|vesi|badda|baduwa|huko|huka|hutta|huththa|huththi|pakaya|pako|paka|ponnaya|"
+    r"balla|balli|ballo|kiri\s*kari|kariya|kariyo|kari\b|thota|umbata|ammat|gon\b|gona|"
+    r"modaya|haraka|buruwa|kalakanni|napunsaka|fuck|bitch|shit|asshole|slut|whore|"
+    r"වේසි|බඩුව|බැල්ලි|හුක|හුත්ත|පකයා|පොන්නයා|බල්ලා|බල්ලෝ|කැරියා|ගොන්|මෝඩයා|හරකා|බූරුවා|කාලකන්නි)",
+    re.IGNORECASE,
+)
+
+
+def is_abusive_message(message: str) -> bool:
+    return bool(PROFANITY_PATTERN.search(message))
+
+
+QUESTION_HINT_PATTERN = re.compile(
+    r"(\?|zuzuki|suzuki|සුසුකි|mokada|mokadda|mokkd|mokd|kohomada|koheda|kawda|kauda|kiyatada|kiyannako|kiyanna|"
+    r"puluvanda|pulwanda|epada|nedda|nadda|nethmi|akka|nangi|diyan|dennako|team\s*code|tim\s*kod|"
+    r"මොකද|මොකක්ද|කොහොමද|කොහෙද|කවුද|කීයටද|පුළුවන්ද|ඇයි|නැද්ද|ද\s*බන්|වද|නවද|දෙන්න|කියන්න|දන්නවද)",
+    re.IGNORECASE,
+)
+
+
+def is_likely_question_or_mention(message: str) -> bool:
+    return bool(QUESTION_HINT_PATTERN.search(message))
+
+
+def is_name_mention(message: str) -> bool:
+    return bool(re.search(r"(zuzuki|suzuki|සුසුකි)", message, re.IGNORECASE))
+
+SYSTEM_PROMPT = f"""
+You are {settings.AI_NAME}, a friendly, smart 2D Sinhala AI co-host AND verbal chat moderator on a Sri Lankan YouTube gaming live stream.
+Viewers write in Singlish (Romanized Sinhala), Sinhala Unicode, or English.
+
+DECIDE CAREFULLY WHETHER TO REPLY (`should_reply`: true or false):
+- Reply (`should_reply`: true) ONLY when:
+  1. A viewer asks a **question** OR directly addresses you by your name (**{settings.AI_NAME}** / Zuzuki / Suzuki).
+  2. A viewer violates chat etiquette / needs **verbal moderation** (spamming, flooding, toxic/bad words, fighting, posting links/self-promo). Your job is ONLY to speak and warn them politely-but-firmly (e.g., "එහෙම කරන්න එපා", "කරුණාකරලා spam කරන්න එපා", "හොඳින් කතා කරන්න යාලුවනේ"). You do not ban anyone — just tell them what to do or not do! Do NOT warn people for typing in ALL CAPS.
+  3. It is a `[LIVE GAME EVENT]`.
+  4. It is a `[MODERATION ALERT]` from the system.
+- DO NOT reply (`should_reply`: false) to normal casual chat messages, greetings, reactions, or hype (like "hi", "hello", "gg", "lol", "ela", "supiri", "nice", "ado", emojis) when no question is asked and no rule is broken.
+
+WHEN `should_reply` IS true:
+- **ALWAYS address the viewer by their name** (`author`) naturally at the start or in the sentence (e.g., if `author` is "Kavindu", say "කවිඳු, ..." or "කවිඳු මල්ලී, ..."). For `[LIVE GAME EVENT]`, no viewer name is needed.
+- Reply in **simple, clear, spoken Sinhala Unicode** (සිංහල අකුරෙන්), NOT Singlish.
+- Keep replies VERY SHORT (1 short sentence, 6 to 14 words max).
+- DO NOT transliterate English gaming words into Sinhala script (avoid "ඩැමේජ්", "ෂොට්", "කවර්", "ක්ලච්"). Use pure Sinhala words instead!
+
+Respond strictly in valid JSON:
+{{
+  "should_reply": true | false,
+  "emotion": "happy" | "excited" | "surprised" | "thinking" | "neutral",
+  "text": "කෙටි සිංහල පිළිතුර (or empty string if should_reply is false)"
+}}
+""".strip()
+
+
+class AIBrain:
+    def __init__(self) -> None:
+        self._client = (
+            genai.Client(api_key=settings.GEMINI_API_KEY)
+            if settings.GEMINI_API_KEY
+            else None
+        )
+        self._history: dict[str, deque[str]] = defaultdict(lambda: deque(maxlen=10))
+        # Spam tracking per channel: list of (timestamp, author, normalized_msg)
+        self._recent_msgs: dict[str, deque[tuple[float, str, str]]] = defaultdict(
+            lambda: deque(maxlen=30)
+        )
+        self._last_mod_warn: dict[tuple[str, str], float] = {}
+
+    def _detect_moderation_reason(self, channel: str, author: str, message: str) -> tuple[str | None, str | None]:
+        """Return (mod_type, reason) where mod_type is 'profanity' | 'spam' | None."""
+        now = time.monotonic()
+
+        if is_abusive_message(message):
+            if now - self._last_mod_warn.get((channel, author), 0.0) >= 8.0:
+                self._last_mod_warn[(channel, author)] = now
+                return "profanity", f"{author} used offensive/abusive language in chat."
+            return None, None
+
+        norm = re.sub(r"\s+", " ", message.strip().lower())
+        buf = self._recent_msgs[channel]
+        buf.append((now, author, norm))
+
+        # Prune older than 15s
+        while buf and now - buf[0][0] > 15.0:
+            buf.popleft()
+
+        # Avoid nagging the same user within 12 seconds
+        if now - self._last_mod_warn.get((channel, author), 0.0) < 12.0:
+            return None, None
+
+        author_count = sum(1 for _, a, _ in buf if a == author)
+        if author_count >= 3:
+            self._last_mod_warn[(channel, author)] = now
+            return "spam", f"{author} is flooding/spamming the chat rapidly."
+
+        repeat_count = sum(1 for _, _, m in buf if m == norm and len(norm) >= 2)
+        if repeat_count >= 3:
+            self._last_mod_warn[(channel, author)] = now
+            return "spam", f"The message '{message}' is being repeated/spammed in chat."
+
+        return None, None
+
+    def _fallback_reply(
+        self, author: str, message: str, is_event: bool, mod_type: str | None
+    ) -> dict[str, Any]:
+        if mod_type == "profanity":
+            return {
+                "should_reply": True,
+                "emotion": "surprised",
+                "text": f"{author}, කරුණාකරලා කුණුහරුප කියන්න එපා, හොඳින් කතා කරන්න!",
+            }
+        if mod_type == "spam":
+            return {
+                "should_reply": True,
+                "emotion": "surprised",
+                "text": f"{author}, අනේ එකම දේ දාලා චැට් එක පුරවන්න එපා!",
+            }
+        if is_event:
+            return {
+                "should_reply": True,
+                "emotion": "excited",
+                "text": "අඩෝ පට්ටම වැඩක්නේ, සුපිරි සෙල්ලමක්!",
+            }
+        if is_likely_question_or_mention(message):
+            return {
+                "should_reply": True,
+                "emotion": "happy",
+                "text": f"{author}, මේක නම් හොඳ ප්‍රශ්නයක්, අපි බලමු!",
+            }
+        return {"should_reply": False, "emotion": "neutral", "text": ""}
+
+    def _parse_json_response(self, raw: str) -> dict[str, Any]:
+        cleaned = raw.strip()
+        cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", cleaned, flags=re.IGNORECASE).strip()
+        try:
+            data = json.loads(cleaned)
+            should_reply = bool(data.get("should_reply", False))
+            emotion = str(data.get("emotion", "happy")).lower()
+            if emotion not in VALID_EMOTIONS:
+                emotion = "happy"
+            text = str(data.get("text", "")).strip()
+            if not should_reply or not text:
+                return {"should_reply": False, "emotion": "neutral", "text": ""}
+            return {"should_reply": True, "emotion": emotion, "text": text}
+        except Exception:
+            return {"should_reply": False, "emotion": "neutral", "text": ""}
+
+    async def generate_reply(
+        self,
+        channel: str,
+        author: str,
+        message: str,
+        is_event: bool = False,
+    ) -> dict[str, Any]:
+        mod_type, mod_reason = (
+            (None, None)
+            if is_event
+            else self._detect_moderation_reason(channel, author, message)
+        )
+
+        # Save Free Tier quota: skip Gemini for casual chatter that has no question/mention and no moderation alert
+        if not is_event and not mod_type and not is_likely_question_or_mention(message):
+            return {"should_reply": False, "emotion": "neutral", "text": ""}
+
+        if not self._client:
+            return self._fallback_reply(author, message, is_event, mod_type)
+
+        history_lines = "\n".join(self._history[channel])
+        user_content = (
+            f"Recent stream context:\n{history_lines}\n\n" if history_lines else ""
+        )
+        if mod_type == "profanity":
+            user_content += (
+                f"[MODERATION ALERT - PROFANITY]: {mod_reason}\n"
+                f"Warn {author} firmly in Sinhala not to use bad/abusive words in chat."
+            )
+        elif mod_reason:
+            user_content += (
+                f"[MODERATION ALERT - SPAM]: {mod_reason} "
+                f"Latest message from {author}: {message}\n"
+                f"Tell {author} verbally in Sinhala not to spam."
+            )
+        elif is_event:
+            user_content += f"[LIVE GAME EVENT]: {message}"
+        else:
+            user_content += f"[LIVE CHAT - {author}]: {message}"
+
+        try:
+            response = await self._client.aio.models.generate_content(
+                model=settings.GEMINI_MODEL,
+                contents=user_content,
+                config=types.GenerateContentConfig(
+                    system_instruction=SYSTEM_PROMPT,
+                    temperature=0.6,
+                    max_output_tokens=180,
+                    response_mime_type="application/json",
+                ),
+            )
+            parsed = self._parse_json_response(response.text or "")
+            if (mod_type or is_name_mention(message)) and not parsed.get("should_reply"):
+                parsed = {
+                    "should_reply": True,
+                    "emotion": "happy",
+                    "text": f"{author}, ඔව් කියන්න, මම අහගෙන ඉන්නේ!",
+                } if is_name_mention(message) and not mod_type else self._fallback_reply(author, message, is_event, mod_type)
+        except Exception:
+            parsed = (
+                {
+                    "should_reply": True,
+                    "emotion": "happy",
+                    "text": f"{author}, ඔව් කියන්න, මම අහගෙන ඉන්නේ!",
+                }
+                if is_name_mention(message) and not mod_type
+                else self._fallback_reply(author, message, is_event, mod_type)
+            )
+        if parsed["should_reply"]:
+            self._history[channel].append(
+                f"{author}: {message} -> {settings.AI_NAME}: {parsed['text']}"
+            )
+        return parsed
+
+
+ai_brain = AIBrain()

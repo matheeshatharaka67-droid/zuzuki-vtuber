@@ -1,0 +1,401 @@
+import React, { useEffect, useRef, useState } from "react";
+import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { VRM, VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
+
+export type Emotion = "neutral" | "happy" | "excited" | "surprised" | "thinking";
+
+interface Avatar3DProps {
+  mouthOpen: number; // 0.0 to 1.0
+  emotion: Emotion;
+  isSpeaking: boolean;
+  vrmUrl?: string;
+  aiName?: string;
+  subtitle?: string;
+  viewerQuestion?: string;
+  viewerAuthor?: string;
+}
+
+const EMOTION_HEX: Record<Emotion, number> = {
+  happy: 0xff4f9a,
+  excited: 0x38bdf8,
+  surprised: 0xfacc15,
+  thinking: 0xa855f7,
+  neutral: 0x60a5fa,
+};
+
+const EMOTION_CSS: Record<Emotion, string> = {
+  happy: "#ff4f9a",
+  excited: "#38bdf8",
+  surprised: "#facc15",
+  thinking: "#a855f7",
+  neutral: "#60a5fa",
+};
+
+export const Avatar3D: React.FC<Avatar3DProps> = ({
+  mouthOpen,
+  emotion,
+  isSpeaking,
+  vrmUrl = "/avatar.vrm",
+  aiName = "Zuzuki",
+  subtitle,
+  viewerQuestion,
+  viewerAuthor,
+}) => {
+  const mountRef = useRef<HTMLDivElement | null>(null);
+  const stateRef = useRef({ mouthOpen, emotion, isSpeaking });
+  const [vrmLoaded, setVrmLoaded] = useState(false);
+
+  useEffect(() => {
+    stateRef.current = { mouthOpen, emotion, isSpeaking };
+  }, [mouthOpen, emotion, isSpeaking]);
+
+  useEffect(() => {
+    const container = mountRef.current;
+    if (!container) return;
+
+    let disposed = false;
+    setVrmLoaded(false);
+
+    const width = container.clientWidth || 320;
+    const height = container.clientHeight || 340;
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(30, width / height, 0.1, 100);
+    camera.position.set(0, 1.38, 3.4);
+    camera.lookAt(0, 1.24, 0);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setSize(width, height);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setClearColor(0x000000, 0);
+    container.innerHTML = "";
+    container.appendChild(renderer.domElement);
+
+    // Studio Lighting
+    const ambient = new THREE.AmbientLight(0xffffff, 1.15);
+    scene.add(ambient);
+
+    const keyLight = new THREE.DirectionalLight(0xfff5ee, 1.45);
+    keyLight.position.set(1.8, 3.0, 3.2);
+    scene.add(keyLight);
+
+    const rimLight = new THREE.PointLight(0x38bdf8, 1.8, 8);
+    rimLight.position.set(-1.5, 1.8, -1.5);
+    scene.add(rimLight);
+
+    // Fallback simple 3D bust (shown only when no .vrm is loaded)
+    const fallbackGroup = new THREE.Group();
+    scene.add(fallbackGroup);
+
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xffdfd2, roughness: 0.55 });
+    const hairMat = new THREE.MeshStandardMaterial({ color: 0x4d3c38, roughness: 0.45 });
+    const armorMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.25, metalness: 0.35 });
+    const mechMat = new THREE.MeshStandardMaterial({ color: 0x262936, roughness: 0.45, metalness: 0.6 });
+    const glowMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 1.2 });
+
+    const fbTorso = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.42, 0.85, 24), armorMat);
+    fbTorso.position.y = 0.45;
+    fallbackGroup.add(fbTorso);
+
+    const fbHead = new THREE.Group();
+    fbHead.position.y = 1.35;
+    fallbackGroup.add(fbHead);
+    fbHead.add(new THREE.Mesh(new THREE.SphereGeometry(0.34, 28, 28), skinMat));
+    const fbHair = new THREE.Mesh(new THREE.SphereGeometry(0.365, 24, 24, 0, Math.PI * 2, 0, Math.PI * 0.6), hairMat);
+    fbHair.position.y = 0.04;
+    fbHead.add(fbHair);
+    const fbMouth = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 12), new THREE.MeshBasicMaterial({ color: 0xb84a5e }));
+    fbMouth.position.set(0, -0.15, 0.31);
+    fbMouth.scale.set(1.1, 0.25, 0.4);
+    fbHead.add(fbMouth);
+    const fbBand = new THREE.Mesh(new THREE.TorusGeometry(0.39, 0.025, 10, 28, Math.PI), mechMat);
+    fbBand.position.y = 0.04;
+    fbHead.add(fbBand);
+
+    const hudRing = new THREE.Mesh(new THREE.TorusGeometry(1.12, 0.012, 12, 64), glowMat);
+    hudRing.position.set(0, 1.32, -0.7);
+    scene.add(hudRing);
+
+    // Try loading VRM model
+    let activeVrm: VRM | null = null;
+    const loader = new GLTFLoader();
+    loader.register((parser) => new VRMLoaderPlugin(parser));
+
+    loader.load(
+      vrmUrl,
+      (gltf) => {
+        if (disposed) return;
+        const vrm = gltf.userData.vrm as VRM | undefined;
+        if (!vrm) return;
+
+        VRMUtils.removeUnnecessaryVertices(gltf.scene);
+        VRMUtils.combineSkeletons(gltf.scene);
+        VRMUtils.rotateVRM0(vrm);
+
+        // Relax arms down from T-pose
+        const leftUpperArm = vrm.humanoid?.getNormalizedBoneNode("leftUpperArm");
+        const rightUpperArm = vrm.humanoid?.getNormalizedBoneNode("rightUpperArm");
+        const leftLowerArm = vrm.humanoid?.getNormalizedBoneNode("leftLowerArm");
+        const rightLowerArm = vrm.humanoid?.getNormalizedBoneNode("rightLowerArm");
+        if (leftUpperArm) leftUpperArm.rotation.z = -1.2;
+        if (rightUpperArm) rightUpperArm.rotation.z = 1.2;
+        if (leftLowerArm) leftLowerArm.rotation.y = -0.18;
+        if (rightLowerArm) rightLowerArm.rotation.y = 0.18;
+
+        // Frame camera nicely on VRM head / upper chest
+        const headNode = vrm.humanoid?.getNormalizedBoneNode("head");
+        if (headNode) {
+          const headPos = new THREE.Vector3();
+          headNode.getWorldPosition(headPos);
+          camera.position.set(0, headPos.y + 0.02, 1.35);
+          camera.lookAt(0, headPos.y - 0.08, 0);
+          hudRing.position.set(0, headPos.y - 0.08, -0.65);
+        }
+
+        scene.remove(fallbackGroup);
+        scene.add(vrm.scene);
+        activeVrm = vrm;
+        setVrmLoaded(true);
+      },
+      undefined,
+      () => {
+        // No .vrm found at vrmUrl; keep fallback 3D bust silently
+      }
+    );
+
+    let rafId = 0;
+    const clock = new THREE.Clock();
+    let nextBlink = 2.0;
+    let blinkAmount = 0;
+
+    const animate = () => {
+      const delta = clock.getDelta();
+      const elapsed = clock.elapsedTime;
+      const { mouthOpen: mOpen, emotion: emo, isSpeaking: speaking } = stateRef.current;
+
+      const targetHex = EMOTION_HEX[emo] || 0x60a5fa;
+      glowMat.color.lerp(new THREE.Color(targetHex), 0.08);
+      glowMat.emissive.lerp(new THREE.Color(targetHex), 0.08);
+      rimLight.color.lerp(new THREE.Color(targetHex), 0.08);
+
+      // Blink timing
+      if (elapsed > nextBlink) {
+        blinkAmount = 1;
+        nextBlink = elapsed + 2.2 + Math.random() * 2.8;
+      }
+      blinkAmount = Math.max(0, blinkAmount - 0.14);
+
+      if (activeVrm) {
+        const head = activeVrm.humanoid?.getNormalizedBoneNode("head");
+        const neck = activeVrm.humanoid?.getNormalizedBoneNode("neck");
+        const spine = activeVrm.humanoid?.getNormalizedBoneNode("spine");
+        const lUpper = activeVrm.humanoid?.getNormalizedBoneNode("leftUpperArm");
+        const rUpper = activeVrm.humanoid?.getNormalizedBoneNode("rightUpperArm");
+        const lLower = activeVrm.humanoid?.getNormalizedBoneNode("leftLowerArm");
+        const rLower = activeVrm.humanoid?.getNormalizedBoneNode("rightLowerArm");
+        const lHand = activeVrm.humanoid?.getNormalizedBoneNode("leftHand");
+        const rHand = activeVrm.humanoid?.getNormalizedBoneNode("rightHand");
+
+        if (spine) {
+          spine.rotation.x = Math.sin(elapsed * 1.6) * 0.02;
+          spine.rotation.y = Math.sin(elapsed * 0.6) * (speaking ? 0.06 : 0.03);
+        }
+        if (neck) {
+          neck.rotation.y = Math.sin(elapsed * 0.85) * (speaking ? 0.12 : 0.06);
+        }
+        if (head) {
+          head.rotation.x = speaking
+            ? Math.sin(elapsed * 4.8) * (0.03 + mOpen * 0.05)
+            : Math.sin(elapsed * 1.1) * 0.025;
+          head.rotation.z =
+            emo === "thinking"
+              ? 0.12
+              : Math.sin(elapsed * 0.7) * 0.03 + (speaking ? Math.cos(elapsed * 2.4) * 0.03 : 0);
+        }
+
+        // Expressive Arm & Hand Gestures (smoothly lerped)
+        const gestureAmp = speaking ? 0.18 + mOpen * 0.25 : 0.03;
+        const excitedBoost = emo === "excited" || emo === "surprised" ? 1.35 : 1.0;
+
+        const targetLUpperZ =
+          -1.2 + Math.sin(elapsed * 2.1) * gestureAmp * excitedBoost * 0.45 + (speaking ? 0.12 : 0);
+        const targetRUpperZ =
+          1.2 - Math.cos(elapsed * 1.9) * gestureAmp * excitedBoost * 0.45 - (speaking ? 0.12 : 0);
+        const targetLUpperX = speaking
+          ? -0.22 - Math.abs(Math.sin(elapsed * 2.6)) * gestureAmp * excitedBoost * 0.55
+          : -0.04;
+        const targetRUpperX =
+          emo === "thinking"
+            ? -0.45
+            : speaking
+            ? -0.22 - Math.abs(Math.cos(elapsed * 2.3)) * gestureAmp * excitedBoost * 0.55
+            : -0.04;
+
+        const targetLLowerZ = speaking ? 0.42 + Math.sin(elapsed * 3.1) * 0.18 : 0.12;
+        const targetRLowerZ =
+          emo === "thinking"
+            ? -0.85
+            : speaking
+            ? -0.42 - Math.cos(elapsed * 2.8) * 0.18
+            : -0.12;
+
+        const targetLHandZ = speaking ? Math.sin(elapsed * 4.2) * 0.16 : 0;
+        const targetRHandZ = speaking ? Math.cos(elapsed * 3.9) * 0.16 : 0;
+
+        const lerpRate = 0.1;
+        if (lUpper) {
+          lUpper.rotation.z += (targetLUpperZ - lUpper.rotation.z) * lerpRate;
+          lUpper.rotation.x += (targetLUpperX - lUpper.rotation.x) * lerpRate;
+        }
+        if (rUpper) {
+          rUpper.rotation.z += (targetRUpperZ - rUpper.rotation.z) * lerpRate;
+          rUpper.rotation.x += (targetRUpperX - rUpper.rotation.x) * lerpRate;
+        }
+        if (lLower) {
+          lLower.rotation.z += (targetLLowerZ - lLower.rotation.z) * lerpRate;
+          lLower.rotation.y += ((speaking ? -0.35 : -0.18) - lLower.rotation.y) * lerpRate;
+        }
+        if (rLower) {
+          rLower.rotation.z += (targetRLowerZ - rLower.rotation.z) * lerpRate;
+          rLower.rotation.y += ((speaking ? 0.35 : 0.18) - rLower.rotation.y) * lerpRate;
+        }
+        if (lHand) {
+          lHand.rotation.z += (targetLHandZ - lHand.rotation.z) * lerpRate;
+        }
+        if (rHand) {
+          rHand.rotation.z += (targetRHandZ - rHand.rotation.z) * lerpRate;
+        }
+
+        const em = activeVrm.expressionManager;
+        if (em) {
+          em.setValue("blink", blinkAmount);
+          const mouthVal = speaking ? Math.min(1, mOpen * 1.1) : 0;
+          em.setValue("aa", mouthVal);
+          em.setValue("ou", speaking ? Math.max(0, Math.sin(elapsed * 9) * mouthVal * 0.25) : 0);
+          em.setValue("happy", (emo === "happy" || emo === "excited") ? (speaking ? 0.2 : 0.45) : 0);
+          em.setValue("surprised", emo === "surprised" && !speaking ? 0.6 : 0);
+        }
+
+        activeVrm.update(delta);
+      } else {
+        // Fallback bust animation
+        fallbackGroup.position.y = Math.sin(elapsed * 1.6) * 0.02;
+        fbHead.rotation.y = Math.sin(elapsed * 0.9) * (speaking ? 0.14 : 0.08);
+        fbHead.rotation.x = speaking ? Math.sin(elapsed * 5.0) * 0.05 : 0;
+        const openVal = speaking ? Math.max(0.15, mOpen) : 0.06;
+        fbMouth.scale.y = 0.2 + openVal * 1.1;
+      }
+
+      hudRing.rotation.z = elapsed * 0.25;
+      renderer.render(scene, camera);
+      rafId = requestAnimationFrame(animate);
+    };
+    animate();
+
+    const handleResize = () => {
+      if (!container) return;
+      const w = container.clientWidth || 320;
+      const h = container.clientHeight || 340;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    };
+    const ro = new ResizeObserver(handleResize);
+    ro.observe(container);
+    window.addEventListener("resize", handleResize);
+
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(rafId);
+      ro.disconnect();
+      window.removeEventListener("resize", handleResize);
+      renderer.dispose();
+    };
+  }, [vrmUrl]);
+
+  const glowColor = EMOTION_CSS[emotion] || "#60a5fa";
+
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "flex-end",
+        width: "100%",
+        height: "100%",
+        position: "relative",
+        userSelect: "none",
+      }}
+    >
+      {/* Subtitle & Viewer Question Bubble */}
+      {(subtitle || viewerQuestion) && (
+        <div
+          style={{
+            maxWidth: "460px",
+            width: "92%",
+            marginBottom: "6px",
+            padding: "10px 14px",
+            borderRadius: "16px",
+            background: "rgba(12, 14, 28, 0.9)",
+            border: `1.5px solid ${glowColor}`,
+            boxShadow: `0 8px 28px rgba(0,0,0,0.55), 0 0 14px ${glowColor}44`,
+            backdropFilter: "blur(8px)",
+            color: "#ffffff",
+            zIndex: 2,
+          }}
+        >
+          {viewerQuestion && (
+            <div
+              style={{
+                fontSize: "12px",
+                color: "#b8c0ff",
+                marginBottom: "4px",
+                display: "flex",
+                alignItems: "center",
+                gap: "6px",
+              }}
+            >
+              <span
+                style={{
+                  background: "rgba(124, 92, 255, 0.35)",
+                  padding: "2px 7px",
+                  borderRadius: "999px",
+                  fontWeight: 600,
+                }}
+              >
+                {viewerAuthor || "Chat"}
+              </span>
+              <span>{viewerQuestion}</span>
+            </div>
+          )}
+          {subtitle && (
+            <div style={{ fontSize: "15px", fontWeight: 600, lineHeight: 1.45 }}>
+              <span style={{ color: "#ff74b1", marginRight: "6px" }}>{aiName}:</span>
+              {subtitle}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Three.js 3D / VRM Canvas */}
+      <div
+        ref={mountRef}
+        style={{
+          width: "100%",
+          flex: "1 1 auto",
+          minHeight: 0,
+          position: "relative",
+          overflow: "hidden",
+        }}
+      />
+
+      {!vrmLoaded && (
+        <div style={{ fontSize: "11px", color: "#9aa0c2", marginTop: "2px" }}>
+          Realistic 3D සඳහා .vrm model එකක් upload කරන්න
+        </div>
+      )}
+    </div>
+  );
+};

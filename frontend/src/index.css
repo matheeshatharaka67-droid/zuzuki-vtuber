@@ -1,0 +1,51 @@
+:root {
+  --bg-dark: #0f101a;
+  --card-bg: #181a2a;
+  --border: #2c304a;
+  --accent: #ff4f9a;
+  --accent-2: #7c5cff;
+  --text: #f3f4ff;
+  --muted: #9aa0c2;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  font-family: "Noto Sans Sinhala", "Plus Jakarta Sans", sans-serif;
+}
+
+body.overlay-mode {
+  background: transparent !important;
+  overflow: hidden;
+}
+
+body.dashboard-mode {
+  background: radial-gradient(circle at top right, #1e1638, var(--bg-dark) 60%);
+  color: var(--text);
+}
+
+@keyframes floatIdle {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+.avatar-idle {
+  animation: floatIdle 4.5s ease-in-out infinite;
+}
+
+.avatar-talking {
+  animation: floatIdle 2.2s ease-in-out infinite;
+}

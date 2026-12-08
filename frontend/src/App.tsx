@@ -1,0 +1,442 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Avatar3D, Emotion } from "./Avatar3D";
+
+interface SpeakPayload {
+  type: "speak";
+  channel: string;
+  ai_name: string;
+  author: string;
+  question: string;
+  is_event: boolean;
+  emotion: Emotion;
+  text: string;
+  audio_base64: string;
+  audio_mime_type?: string;
+}
+
+const API_BASE = import.meta.env.VITE_API_URL || window.location.origin;
+const WS_BASE = API_BASE.replace(/^http/, "ws");
+
+export default function App() {
+  const params = useMemo(() => new URLSearchParams(window.location.search), []);
+  const isOverlay = params.get("mode") === "overlay";
+  const initialChannel = params.get("channel") || "demo";
+
+  const [channel, setChannel] = useState(initialChannel);
+  const [connected, setConnected] = useState(false);
+  const [audioUnlocked, setAudioUnlocked] = useState(false);
+  const [vrmUrl, setVrmUrl] = useState<string>("/avatar.vrm");
+  const [mouthOpen, setMouthOpen] = useState(0);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [emotion, setEmotion] = useState<Emotion>("happy");
+  const [subtitle, setSubtitle] = useState<string>("");
+  const [viewerQuestion, setViewerQuestion] = useState<string>("");
+  const [viewerAuthor, setViewerAuthor] = useState<string>("");
+
+  // Dashboard form state
+  const [simAuthor, setSimAuthor] = useState("Kavindu");
+  const [simMessage, setSimMessage] = useState("akka me boss wa gahanna ba wage, mokada karanne?");
+  const [ytVideoId, setYtVideoId] = useState("");
+  const [statusNote, setStatusNote] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const queueRef = useRef<SpeakPayload[]>([]);
+  const playingRef = useRef(false);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+
+  const unlockAudio = async () => {
+    try {
+      if (!audioCtxRef.current) {
+        audioCtxRef.current = new AudioContext();
+      }
+      if (audioCtxRef.current.state === "suspended") {
+        await audioCtxRef.current.resume();
+      }
+      setAudioUnlocked(audioCtxRef.current.state === "running");
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    document.body.className = isOverlay ? "overlay-mode" : "dashboard-mode";
+  }, [isOverlay]);
+
+  useEffect(() => {
+    const onFirstClick = () => {
+      void unlockAudio();
+    };
+    window.addEventListener("pointerdown", onFirstClick, { once: true });
+    return () => window.removeEventListener("pointerdown", onFirstClick);
+  }, []);
+
+  const playNextInQueue = async () => {
+    if (playingRef.current || queueRef.current.length === 0) return;
+    playingRef.current = true;
+    const item = queueRef.current.shift()!;
+
+    setEmotion(item.emotion || "happy");
+    setSubtitle(item.text);
+    setViewerQuestion(item.question);
+    setViewerAuthor(item.is_event ? "Game Event" : item.author);
+    setIsSpeaking(true);
+
+    try {
+      const byteChars = atob(item.audio_base64);
+      const byteNumbers = new Uint8Array(byteChars.length);
+      for (let i = 0; i < byteChars.length; i++) {
+        byteNumbers[i] = byteChars.charCodeAt(i);
+      }
+      const blob = new Blob([byteNumbers], {
+        type: item.audio_mime_type || "audio/mpeg",
+      });
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+
+      if (!audioCtxRef.current) {
+        audioCtxRef.current = new AudioContext();
+      }
+      const ctx = audioCtxRef.current;
+      if (ctx.state === "suspended") {
+        await ctx.resume();
+      }
+      setAudioUnlocked(ctx.state === "running");
+
+      let rafId = 0;
+      if (ctx.state === "running") {
+        const source = ctx.createMediaElementSource(audio);
+        const analyser = ctx.createAnalyser();
+        const gainNode = ctx.createGain();
+        gainNode.gain.value = 1.5;
+        analyser.fftSize = 256;
+        analyser.smoothingTimeConstant = 0.2;
+        source.connect(analyser);
+        analyser.connect(gainNode);
+        gainNode.connect(ctx.destination);
+
+        const timeData = new Uint8Array(analyser.fftSize);
+        const updateMouth = () => {
+          analyser.getByteTimeDomainData(timeData);
+          let sumSq = 0;
+          for (let i = 0; i < timeData.length; i++) {
+            const norm = (timeData[i] - 128) / 128;
+            sumSq += norm * norm;
+          }
+          const rms = Math.sqrt(sumSq / timeData.length);
+          // Gate quiet pauses so mouth closes cleanly between syllables/words
+          const level = rms < 0.025 ? 0 : Math.min(1, (rms - 0.025) * 7.5);
+          setMouthOpen(level);
+          rafId = requestAnimationFrame(updateMouth);
+        };
+        updateMouth();
+      } else {
+        // Fallback mouth animation if AudioContext is still suspended
+        const updateMouth = () => {
+          setMouthOpen(0.25 + Math.random() * 0.45);
+          rafId = requestAnimationFrame(updateMouth);
+        };
+        updateMouth();
+      }
+
+      audio.onended = () => {
+        cancelAnimationFrame(rafId);
+        URL.revokeObjectURL(url);
+        setMouthOpen(0);
+        setIsSpeaking(false);
+        playingRef.current = false;
+        playNextInQueue();
+      };
+
+      audio.onerror = () => {
+        cancelAnimationFrame(rafId);
+        URL.revokeObjectURL(url);
+        setMouthOpen(0);
+        setIsSpeaking(false);
+        playingRef.current = false;
+        playNextInQueue();
+      };
+
+      await audio.play();
+    } catch {
+      setMouthOpen(0);
+      setIsSpeaking(false);
+      playingRef.current = false;
+      playNextInQueue();
+    }
+  };
+
+  // WebSocket connection with auto-reconnect
+  useEffect(() => {
+    let ws: WebSocket | null = null;
+    let reconnectTimer: number | undefined;
+    let closedByUser = false;
+
+    const connect = () => {
+      ws = new WebSocket(`${WS_BASE}/ws/${encodeURIComponent(channel)}`);
+      ws.onopen = () => setConnected(true);
+      ws.onmessage = (ev) => {
+        try {
+          const data: SpeakPayload = JSON.parse(ev.data);
+          if (data.type === "speak") {
+            queueRef.current.push(data);
+            playNextInQueue();
+          }
+        } catch {
+          // ignore malformed messages
+        }
+      };
+      ws.onclose = () => {
+        setConnected(false);
+        if (!closedByUser) {
+          reconnectTimer = window.setTimeout(connect, 2500);
+        }
+      };
+    };
+
+    connect();
+    return () => {
+      closedByUser = true;
+      if (reconnectTimer) window.clearTimeout(reconnectTimer);
+      ws?.close();
+    };
+  }, [channel]);
+
+  const sendSimulated = async (message: string, isEvent = false) => {
+    if (!message.trim()) return;
+    setBusy(true);
+    setStatusNote("Sending...");
+    // Unlock Web Audio on user gesture so autoplay never blocks the reply
+    try {
+      if (!audioCtxRef.current) {
+        audioCtxRef.current = new AudioContext();
+      }
+      if (audioCtxRef.current.state === "suspended") {
+        await audioCtxRef.current.resume();
+      }
+    } catch {
+      // ignore
+    }
+    try {
+      const res = await fetch(`${API_BASE}/api/chat/simulate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          channel,
+          author: isEvent ? "Game" : simAuthor,
+          message,
+          is_event: isEvent,
+        }),
+      });
+      if (!res.ok) throw new Error("Request failed");
+      const data = await res.json();
+      setStatusNote(
+        data.replied
+          ? `Replied: ${data.text}`
+          : "Ignored (ප්‍රශ්නයක් හෝ spam එකක් නොවන නිසා reply කළේ නෑ)."
+      );
+    } catch {
+      setStatusNote("Backend connect වෙන්න බෑ (localhost:8000 running ද බලන්න).");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggleYouTube = async (start: boolean) => {
+    setBusy(true);
+    setStatusNote("");
+    try {
+      const endpoint = start ? "/api/youtube/start" : "/api/youtube/stop";
+      const res = await fetch(`${API_BASE}${endpoint}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ channel, video_id: ytVideoId }),
+      });
+      if (!res.ok) throw new Error("Request failed");
+      setStatusNote(start ? `YouTube Live (${ytVideoId}) connected!` : "YouTube Live stopped.");
+    } catch {
+      setStatusNote("YouTube listener connect කරන්න බැරි වුණා.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (isOverlay) {
+    return (
+      <div style={{ width: "100vw", height: "100vh", display: "flex", alignItems: "flex-end", justifyContent: "center", paddingBottom: "12px" }}>
+        <Avatar3D
+          mouthOpen={mouthOpen}
+          emotion={emotion}
+          isSpeaking={isSpeaking}
+          vrmUrl={vrmUrl}
+          subtitle={subtitle}
+          viewerQuestion={viewerQuestion}
+          viewerAuthor={viewerAuthor}
+        />
+      </div>
+    );
+  }
+
+  const obsUrl = `${window.location.origin}/?mode=overlay&channel=${encodeURIComponent(channel)}`;
+
+  return (
+    <div style={{ maxWidth: "1080px", margin: "0 auto", padding: "24px", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "24px", alignItems: "start" }}>
+      {/* Left: Live 2D Preview */}
+      <div style={{ background: "var(--card-bg)", border: "1px solid var(--border)", borderRadius: "20px", padding: "20px", height: "500px", overflow: "hidden", display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
+          <h2 style={{ margin: 0, fontSize: "18px" }}>Zuzuki 3D Live Preview</h2>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+            <button
+              onClick={unlockAudio}
+              style={{
+                fontSize: "12px",
+                padding: "4px 10px",
+                borderRadius: "999px",
+                border: "none",
+                cursor: "pointer",
+                background: audioUnlocked ? "rgba(56,189,248,0.2)" : "rgba(250,204,21,0.25)",
+                color: audioUnlocked ? "#7dd3fc" : "#fde047",
+                fontWeight: 600,
+              }}
+            >
+              {audioUnlocked ? "🔊 Sound On" : "🔇 Enable Sound"}
+            </button>
+            <span style={{ fontSize: "12px", padding: "4px 10px", borderRadius: "999px", background: connected ? "rgba(34,197,94,0.2)" : "rgba(239,68,68,0.2)", color: connected ? "#4ade80" : "#f87171" }}>
+              {connected ? "● Connected" : "○ Reconnecting..."}
+            </span>
+          </div>
+        </div>
+        <div style={{ flex: "1 1 auto", minHeight: 0, marginTop: "8px", overflow: "hidden" }}>
+          <Avatar3D
+            mouthOpen={mouthOpen}
+            emotion={emotion}
+            isSpeaking={isSpeaking}
+            vrmUrl={vrmUrl}
+            subtitle={subtitle}
+            viewerQuestion={viewerQuestion}
+            viewerAuthor={viewerAuthor}
+          />
+        </div>
+      </div>
+
+      {/* Right: Controls & OBS Link */}
+      <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+        <div style={{ background: "var(--card-bg)", border: "1px solid var(--border)", borderRadius: "20px", padding: "20px" }}>
+          <h3 style={{ marginTop: 0, marginBottom: "10px", fontSize: "16px" }}>1. OBS Browser Source URL</h3>
+          <p style={{ margin: "0 0 10px", fontSize: "13px", color: "var(--muted)" }}>
+            Streamer ගේ OBS Studio එකේ Browser Source එකට මේ link එක දාන්න (Background එක transparent):
+          </p>
+          <div style={{ display: "flex", gap: "8px" }}>
+            <input
+              readOnly
+              value={obsUrl}
+              style={{ flex: 1, padding: "10px", borderRadius: "10px", border: "1px solid var(--border)", background: "#101220", color: "#fff", fontSize: "13px" }}
+            />
+            <button
+              onClick={() => navigator.clipboard.writeText(obsUrl)}
+              style={{ padding: "10px 14px", borderRadius: "10px", border: "none", background: "var(--accent-2)", color: "#fff", cursor: "pointer", fontWeight: 600 }}
+            >
+              Copy
+            </button>
+          </div>
+          <div style={{ marginTop: "10px", display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+            <label style={{ fontSize: "13px", color: "var(--muted)" }}>Channel ID:</label>
+            <input
+              value={channel}
+              onChange={(e) => setChannel(e.target.value)}
+              style={{ padding: "6px 10px", borderRadius: "8px", border: "1px solid var(--border)", background: "#101220", color: "#fff", fontSize: "13px" }}
+            />
+            <label
+              style={{
+                padding: "6px 12px",
+                borderRadius: "8px",
+                border: "1px solid var(--border)",
+                background: "#232740",
+                color: "#fff",
+                fontSize: "12px",
+                cursor: "pointer",
+              }}
+            >
+              📁 Load .vrm 3D Model
+              <input
+                type="file"
+                accept=".vrm"
+                style={{ display: "none" }}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) setVrmUrl(URL.createObjectURL(file));
+                }}
+              />
+            </label>
+          </div>
+        </div>
+
+        <div style={{ background: "var(--card-bg)", border: "1px solid var(--border)", borderRadius: "20px", padding: "20px" }}>
+          <h3 style={{ marginTop: 0, marginBottom: "10px", fontSize: "16px" }}>2. Test Sinhala Chat & Game Events</h3>
+          <input
+            value={simAuthor}
+            onChange={(e) => setSimAuthor(e.target.value)}
+            placeholder="Viewer Name"
+            style={{ width: "100%", marginBottom: "8px", padding: "10px", borderRadius: "10px", border: "1px solid var(--border)", background: "#101220", color: "#fff" }}
+          />
+          <textarea
+            rows={2}
+            value={simMessage}
+            onChange={(e) => setSimMessage(e.target.value)}
+            placeholder="Singlish හෝ සිංහලෙන් chat message එකක් දාන්න..."
+            style={{ width: "100%", marginBottom: "10px", padding: "10px", borderRadius: "10px", border: "1px solid var(--border)", background: "#101220", color: "#fff" }}
+          />
+          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+            <button
+              disabled={busy}
+              onClick={() => sendSimulated(simMessage, false)}
+              style={{ padding: "10px 16px", borderRadius: "10px", border: "none", background: "var(--accent)", color: "#fff", cursor: "pointer", fontWeight: 600 }}
+            >
+              Send Chat
+            </button>
+            <button
+              disabled={busy}
+              onClick={() => sendSimulated("Streamer just got an insane headshot clutch!", true)}
+              style={{ padding: "10px 14px", borderRadius: "10px", border: "1px solid var(--border)", background: "#232740", color: "#fff", cursor: "pointer" }}
+            >
+              🎯 Clutch Event
+            </button>
+            <button
+              disabled={busy}
+              onClick={() => sendSimulated("Streamer just died to the final boss!", true)}
+              style={{ padding: "10px 14px", borderRadius: "10px", border: "1px solid var(--border)", background: "#232740", color: "#fff", cursor: "pointer" }}
+            >
+              💀 Died Event
+            </button>
+          </div>
+        </div>
+
+        <div style={{ background: "var(--card-bg)", border: "1px solid var(--border)", borderRadius: "20px", padding: "20px" }}>
+          <h3 style={{ marginTop: 0, marginBottom: "10px", fontSize: "16px" }}>3. Connect YouTube Live Chat</h3>
+          <div style={{ display: "flex", gap: "8px" }}>
+            <input
+              value={ytVideoId}
+              onChange={(e) => setYtVideoId(e.target.value)}
+              placeholder="YouTube Live Video ID (e.g. dQw4w9WgXcQ)"
+              style={{ flex: 1, padding: "10px", borderRadius: "10px", border: "1px solid var(--border)", background: "#101220", color: "#fff" }}
+            />
+            <button
+              disabled={busy || !ytVideoId}
+              onClick={() => toggleYouTube(true)}
+              style={{ padding: "10px 14px", borderRadius: "10px", border: "none", background: "#22c55e", color: "#0b150e", cursor: "pointer", fontWeight: 700 }}
+            >
+              Start
+            </button>
+            <button
+              disabled={busy}
+              onClick={() => toggleYouTube(false)}
+              style={{ padding: "10px 14px", borderRadius: "10px", border: "none", background: "#ef4444", color: "#fff", cursor: "pointer", fontWeight: 600 }}
+            >
+              Stop
+            </button>
+          </div>
+          {statusNote && <p style={{ marginTop: "10px", marginBottom: 0, fontSize: "13px", color: "#a5f3fc" }}>{statusNote}</p>}
+        </div>
+      </div>
+    </div>
+  );
+}

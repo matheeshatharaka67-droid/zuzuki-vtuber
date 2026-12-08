@@ -1,0 +1,139 @@
+import asyncio
+import base64
+import io
+import logging
+import re
+import threading
+import time
+import wave
+from google import genai
+from google.genai import types
+from gtts import gTTS
+from huggingface_hub import hf_hub_download
+from piper.voice import PiperVoice
+from app.config import settings
+
+logger = logging.getLogger(__name__)
+
+_tts_clients = [genai.Client(api_key=k) for k in settings.GEMINI_API_KEYS]
+
+GEMINI_TTS_MODELS = [
+    settings.GEMINI_TTS_MODEL,
+    "gemini-3.8-flash-tts",
+    "gemini-3.1-flash-tts-preview",
+    "gemini-2.5-flash-preview-tts",
+]
+
+_exhausted_until: dict[tuple[int, str], float] = {}
+
+# Lazy-loaded Offline Piper Sinhala Neural TTS (intellisr/sinhala-tts-piper-v1)
+_piper_lock = threading.Lock()
+_piper_voice: PiperVoice | None = None
+
+
+def _get_piper() -> PiperVoice:
+    global _piper_voice
+    if _piper_voice is None:
+        with _piper_lock:
+            if _piper_voice is None:
+                logger.info("Loading chan4lk/piper-tts-sinhala female Sinhala voice...")
+                model_path = hf_hub_download("chan4lk/piper-tts-sinhala", "si_LK-sinhala-medium.onnx")
+                config_path = hf_hub_download("chan4lk/piper-tts-sinhala", "si_LK-sinhala-medium.onnx.json")
+                _piper_voice = PiperVoice.load(model_path, config_path)
+                logger.info("Piper Sinhala female voice loaded.")
+    return _piper_voice
+
+
+def _piper_sync(text: str) -> bytes:
+    voice = _get_piper()
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        voice.synthesize_wav(text, wf)
+    return buf.getvalue()
+
+
+def _clean_text_for_tts(text: str) -> str:
+    cleaned = re.sub(r"[^\u0D80-\u0DFFa-zA-Z0-9\s.,!?]", " ", text)
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
+def _pcm_to_wav_bytes(pcm_data: bytes, mime: str) -> bytes:
+    if pcm_data[:4] == b"RIFF":
+        return pcm_data
+    rate_match = re.search(r"rate=(\d+)", mime)
+    chan_match = re.search(r"channels=(\d+)", mime)
+    sample_rate = int(rate_match.group(1)) if rate_match else 24000
+    channels = int(chan_match.group(1)) if chan_match else 1
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(channels)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        wf.writeframes(pcm_data)
+    return buf.getvalue()
+
+
+def _gtts_sync(text: str) -> bytes:
+    buf = io.BytesIO()
+    tts = gTTS(text=text, lang="si", slow=False)
+    tts.write_to_fp(buf)
+    return buf.getvalue()
+
+
+async def synthesize_speech_base64(text: str) -> tuple[str, str]:
+    """Convert Sinhala text into audio using Piper Neural TTS (or Gemini TTS) with gTTS fallback."""
+    tts_text = _clean_text_for_tts(text) or text
+    now = time.monotonic()
+
+    if settings.TTS_PROVIDER == "gemini":
+        for key_idx, client in enumerate(_tts_clients):
+            seen: set[str] = set()
+            for model_name in GEMINI_TTS_MODELS:
+                if model_name in seen:
+                    continue
+                seen.add(model_name)
+                if now < _exhausted_until.get((key_idx, model_name), 0.0):
+                    continue
+                try:
+                    response = await client.aio.models.generate_content(
+                        model=model_name,
+                        contents=tts_text,
+                        config=types.GenerateContentConfig(
+                            response_modalities=["AUDIO"],
+                            speech_config=types.SpeechConfig(
+                                voice_config=types.VoiceConfig(
+                                    prebuilt_voice_config=types.PrebuiltVoiceConfig(
+                                        voice_name=settings.GEMINI_TTS_VOICE
+                                    )
+                                )
+                            ),
+                        ),
+                    )
+                    part = response.candidates[0].content.parts[0].inline_data
+                    if part and part.data:
+                        mime = part.mime_type or "audio/wav"
+                        audio_bytes = part.data
+                        if "l16" in mime.lower() or "pcm" in mime.lower() or audio_bytes[:4] != b"RIFF":
+                            audio_bytes = _pcm_to_wav_bytes(audio_bytes, mime)
+                            mime = "audio/wav"
+                        return base64.b64encode(audio_bytes).decode("ascii"), mime
+                except Exception as exc:
+                    err_str = str(exc)
+                    if "429" in err_str or "RESOURCE_EXHAUSTED" in err_str:
+                        _exhausted_until[(key_idx, model_name)] = now + 3600.0
+                    logger.warning("Gemini TTS key#%d %s failed (%s)", key_idx, model_name, exc)
+
+    # Offline Piper Sinhala Neural TTS (100% Free, Unlimited, Fast)
+    try:
+        audio_bytes = await asyncio.to_thread(_piper_sync, tts_text)
+        if audio_bytes:
+            return base64.b64encode(audio_bytes).decode("ascii"), "audio/wav"
+    except Exception as exc:
+        logger.warning("Piper TTS failed (%s), falling back to gTTS", exc)
+
+    try:
+        audio_bytes = await asyncio.to_thread(_gtts_sync, tts_text)
+        return base64.b64encode(audio_bytes).decode("ascii"), "audio/mpeg"
+    except Exception as exc:
+        logger.exception("gTTS fallback also failed: %s", exc)
+        return "", "audio/mpeg"

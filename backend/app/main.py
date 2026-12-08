@@ -1,0 +1,163 @@
+from collections import defaultdict
+from pathlib import Path
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from app.ai_brain import ai_brain
+from app.chat_listener import yt_chat_manager
+from app.config import settings
+from app.tts import synthesize_speech_base64
+
+app = FastAPI(title="Sinhala 2D AI VTuber Backend", version="0.1.0")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+class ConnectionManager:
+    def __init__(self) -> None:
+        self.channels: dict[str, set[WebSocket]] = defaultdict(set)
+
+    async def connect(self, channel: str, websocket: WebSocket) -> None:
+        await websocket.accept()
+        self.channels[channel].add(websocket)
+
+    def disconnect(self, channel: str, websocket: WebSocket) -> None:
+        self.channels[channel].discard(websocket)
+
+    async def broadcast(self, channel: str, payload: dict) -> None:
+        dead: list[WebSocket] = []
+        for ws in list(self.channels.get(channel, set())):
+            try:
+                await ws.send_json(payload)
+            except Exception:
+                dead.append(ws)
+        for ws in dead:
+            self.disconnect(channel, ws)
+
+
+manager = ConnectionManager()
+
+
+class SimulateChatRequest(BaseModel):
+    channel: str = "demo"
+    author: str = "Kasun"
+    message: str
+    is_event: bool = False
+
+
+class StartYouTubeRequest(BaseModel):
+    channel: str = "demo"
+    video_id: str
+
+
+class StopYouTubeRequest(BaseModel):
+    channel: str = "demo"
+
+
+async def process_and_broadcast(
+    channel: str,
+    author: str,
+    message: str,
+    is_event: bool = False,
+) -> dict:
+    reply = await ai_brain.generate_reply(
+        channel=channel,
+        author=author,
+        message=message,
+        is_event=is_event,
+    )
+    if not reply.get("should_reply"):
+        return {"ok": True, "replied": False, "emotion": "neutral", "text": ""}
+
+    audio_base64, audio_mime_type = await synthesize_speech_base64(reply["text"])
+    payload = {
+        "type": "speak",
+        "channel": channel,
+        "ai_name": settings.AI_NAME,
+        "author": author,
+        "question": message,
+        "is_event": is_event,
+        "emotion": reply["emotion"],
+        "text": reply["text"],
+        "audio_base64": audio_base64,
+        "audio_mime_type": audio_mime_type,
+    }
+    await manager.broadcast(channel, payload)
+    return {**payload, "replied": True}
+
+
+@app.get("/health")
+async def health() -> dict:
+    return {
+        "status": "ok",
+        "ai_name": settings.AI_NAME,
+        "tts_voice": settings.TTS_VOICE,
+        "gemini_configured": bool(settings.GEMINI_API_KEY),
+    }
+
+
+@app.websocket("/ws/{channel}")
+async def websocket_endpoint(websocket: WebSocket, channel: str) -> None:
+    await manager.connect(channel, websocket)
+    try:
+        while True:
+            # Keep connection alive; clients can also send ping
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        manager.disconnect(channel, websocket)
+
+
+@app.post("/api/chat/simulate")
+async def simulate_chat(req: SimulateChatRequest) -> dict:
+    payload = await process_and_broadcast(
+        channel=req.channel,
+        author=req.author,
+        message=req.message,
+        is_event=req.is_event,
+    )
+    return {
+        "ok": True,
+        "replied": payload.get("replied", False),
+        "emotion": payload["emotion"],
+        "text": payload["text"],
+    }
+
+
+@app.post("/api/youtube/start")
+async def start_youtube(req: StartYouTubeRequest) -> dict:
+    clean_id = await yt_chat_manager.start(
+        channel=req.channel,
+        video_id=req.video_id,
+        on_message=lambda ch, author, msg: process_and_broadcast(ch, author, msg, False),
+    )
+    return {"ok": True, "channel": req.channel, "video_id": clean_id}
+
+
+@app.post("/api/youtube/stop")
+async def stop_youtube(req: StopYouTubeRequest) -> dict:
+    await yt_chat_manager.stop(req.channel)
+    return {"ok": True, "channel": req.channel}
+
+
+# Serve built frontend static files when running in single-container cloud mode (e.g., Hugging Face Spaces)
+STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+if STATIC_DIR.is_dir():
+    assets_dir = STATIC_DIR / "assets"
+    if assets_dir.is_dir():
+        app.mount("/assets", StaticFiles(directory=assets_dir), name="assets")
+
+    @app.get("/{full_path:path}")
+    async def serve_spa(full_path: str):
+        candidate = STATIC_DIR / full_path
+        if full_path and candidate.is_file():
+            return FileResponse(candidate)
+        return FileResponse(STATIC_DIR / "index.html")
