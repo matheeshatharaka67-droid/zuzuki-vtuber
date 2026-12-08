@@ -1,6 +1,6 @@
 {
   "name": "zuzuki-vtuber-desktop",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Zuzuki 3D Sinhala AI VTuber Desktop App",
   "main": "main.js",
   "scripts": {
@@ -47,7 +47,8 @@
       {
         "provider": "github",
         "owner": "matheeshatharaka67-droid",
-        "repo": "zuzuki-vtuber"
+        "repo": "zuzuki-vtuber",
+        "releaseType": "release"
       }
     ]
   }
