@@ -79,6 +79,9 @@ class AIBrain:
         )
         self._last_mod_warn: dict[tuple[str, str], float] = {}
 
+    def reload_client(self, keys: list[str]) -> None:
+        self._client = genai.Client(api_key=keys[0]) if keys else None
+
     def _detect_moderation_reason(self, channel: str, author: str, message: str) -> tuple[str | None, str | None]:
         """Return (mod_type, reason) where mod_type is 'profanity' | 'spam' | None."""
         now = time.monotonic()

@@ -17,6 +17,12 @@ logger = logging.getLogger(__name__)
 
 _tts_clients = [genai.Client(api_key=k) for k in settings.GEMINI_API_KEYS]
 
+
+def reload_tts_clients(keys: list[str]) -> None:
+    global _tts_clients
+    _tts_clients = [genai.Client(api_key=k) for k in keys]
+    _exhausted_until.clear()
+
 GEMINI_TTS_MODELS = [
     settings.GEMINI_TTS_MODEL,
     "gemini-3.8-flash-tts",

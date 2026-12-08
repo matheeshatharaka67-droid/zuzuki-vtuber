@@ -2,5 +2,11 @@
 .venv/
 __pycache__/
 *.pyc
+backend/dist/
+backend/build/
+backend/*.spec
 frontend/node_modules/
 frontend/dist/
+desktop/node_modules/
+desktop/dist/
+cloudflared.exe

@@ -1,7 +1,11 @@
 import os
 from dotenv import load_dotenv
 
-load_dotenv()
+_custom_env = os.getenv("ZUZUKI_ENV_FILE")
+if _custom_env and os.path.isfile(_custom_env):
+    load_dotenv(_custom_env, override=True)
+else:
+    load_dotenv()
 
 
 class Settings:

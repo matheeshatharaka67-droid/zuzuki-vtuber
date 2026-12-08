@@ -1,3 +1,5 @@
+import os
+import sys
 from collections import defaultdict
 from pathlib import Path
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
@@ -9,7 +11,7 @@ from pydantic import BaseModel
 from app.ai_brain import ai_brain
 from app.chat_listener import yt_chat_manager
 from app.config import settings
-from app.tts import synthesize_speech_base64
+from app.tts import reload_tts_clients, synthesize_speech_base64
 
 app = FastAPI(title="Sinhala 2D AI VTuber Backend", version="0.1.0")
 
@@ -61,6 +63,10 @@ class StartYouTubeRequest(BaseModel):
 
 class StopYouTubeRequest(BaseModel):
     channel: str = "demo"
+
+
+class SaveKeysRequest(BaseModel):
+    api_keys: str
 
 
 async def process_and_broadcast(
@@ -148,8 +154,34 @@ async def stop_youtube(req: StopYouTubeRequest) -> dict:
     return {"ok": True, "channel": req.channel}
 
 
-# Serve built frontend static files when running in single-container cloud mode (e.g., Hugging Face Spaces)
-STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+@app.post("/api/settings/keys")
+async def save_keys(req: SaveKeysRequest) -> dict:
+    keys = [k.strip() for k in req.api_keys.split(",") if k.strip()]
+    env_path = Path(os.getenv("ZUZUKI_ENV_FILE") or ".env")
+    env_path.parent.mkdir(parents=True, exist_ok=True)
+    lines: list[str] = []
+    if env_path.is_file():
+        lines = [
+            ln
+            for ln in env_path.read_text(encoding="utf-8").splitlines()
+            if not ln.startswith("GEMINI_API_KEYS=") and not ln.startswith("GEMINI_API_KEY=")
+        ]
+    if keys:
+        lines.append(f"GEMINI_API_KEY={keys[0]}")
+        lines.append(f"GEMINI_API_KEYS={','.join(keys)}")
+    env_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    ai_brain.reload_client(keys)
+    reload_tts_clients(keys)
+    return {"ok": True, "count": len(keys)}
+
+
+# Serve built frontend static files when running in single-container cloud or PyInstaller desktop mode
+_meipass = getattr(sys, "_MEIPASS", None)
+STATIC_DIR = (
+    Path(_meipass) / "static"
+    if _meipass and (Path(_meipass) / "static").is_dir()
+    else Path(__file__).resolve().parent.parent / "static"
+)
 if STATIC_DIR.is_dir():
     assets_dir = STATIC_DIR / "assets"
     if assets_dir.is_dir():

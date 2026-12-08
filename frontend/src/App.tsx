@@ -37,6 +37,7 @@ export default function App() {
   const [simAuthor, setSimAuthor] = useState("Kavindu");
   const [simMessage, setSimMessage] = useState("akka me boss wa gahanna ba wage, mokada karanne?");
   const [ytVideoId, setYtVideoId] = useState("");
+  const [apiKeysInput, setApiKeysInput] = useState("");
   const [statusNote, setStatusNote] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -435,6 +436,42 @@ export default function App() {
             </button>
           </div>
           {statusNote && <p style={{ marginTop: "10px", marginBottom: 0, fontSize: "13px", color: "#a5f3fc" }}>{statusNote}</p>}
+        </div>
+
+        <div style={{ background: "var(--card-bg)", border: "1px solid var(--border)", borderRadius: "20px", padding: "16px 20px" }}>
+          <h3 style={{ marginTop: 0, marginBottom: "8px", fontSize: "15px" }}>4. Gemini API Keys (Settings)</h3>
+          <div style={{ display: "flex", gap: "8px" }}>
+            <input
+              type="password"
+              value={apiKeysInput}
+              onChange={(e) => setApiKeysInput(e.target.value)}
+              placeholder="Paste Gemini API key(s) separated by commas..."
+              style={{ flex: 1, padding: "8px 10px", borderRadius: "10px", border: "1px solid var(--border)", background: "#101220", color: "#fff", fontSize: "13px" }}
+            />
+            <button
+              disabled={busy || !apiKeysInput.trim()}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  const res = await fetch(`${API_BASE}/api/settings/keys`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ api_keys: apiKeysInput }),
+                  });
+                  if (!res.ok) throw new Error();
+                  setApiKeysInput("");
+                  setStatusNote("Gemini API key(s) saved!");
+                } catch {
+                  setStatusNote("API key save කරන්න බැරි වුණා.");
+                } finally {
+                  setBusy(false);
+                }
+              }}
+              style={{ padding: "8px 14px", borderRadius: "10px", border: "none", background: "var(--accent-2)", color: "#fff", cursor: "pointer", fontWeight: 600 }}
+            >
+              Save
+            </button>
+          </div>
         </div>
       </div>
     </div>
