@@ -220,17 +220,19 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
       }
       winkAmount = Math.max(0, winkAmount - 0.08);
 
-      // Keep relaxed poses (0 & 3) continuous; trigger cute finger-bite (2) ~once every 3 minutes (180s) for 6s
+      // Keep relaxed poses (0, 1, 3) continuous; trigger cute finger-bite (2) ~once every 3 minutes (180s) for 6s
       if (elapsed > nextPoseAt) {
         if (idlePose === 2) {
-          idlePose = Math.random() < 0.5 ? 0 : 3;
+          idlePose = 0;
           nextPoseAt = elapsed + 8.0 + Math.random() * 4.0;
         } else if (elapsed >= nextFingerBiteAt) {
           idlePose = 2;
           nextPoseAt = elapsed + 6.0;
           nextFingerBiteAt = elapsed + 180.0;
         } else {
-          idlePose = idlePose === 0 ? 3 : 0;
+          const order = [0, 3, 1];
+          const idx = order.indexOf(idlePose);
+          idlePose = order[(idx + 1) % order.length];
           nextPoseAt = elapsed + 8.0 + Math.random() * 4.0;
         }
       }
@@ -350,7 +352,19 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
           }
         } else {
           // Natural feminine idle poses
-          if (idlePose === 2) {
+          if (idlePose === 1) {
+            // Natural hands-on-hips / waist pose
+            targetLUpperZ = -1.04;
+            targetRUpperZ = 1.04;
+            targetLUpperY = -0.18;
+            targetRUpperY = 0.18;
+            targetLUpperX = -0.06;
+            targetRUpperX = -0.06;
+            targetLLowerY = -1.15;
+            targetRLowerY = 1.15;
+            targetLLowerZ = 0.25;
+            targetRLowerZ = -0.25;
+          } else if (idlePose === 2) {
             // Cute index fingertip gently bitten inside smiling lips (elbow tucked close to body)
             targetRUpperZ = 0.88;
             targetRUpperY = 1.28;
