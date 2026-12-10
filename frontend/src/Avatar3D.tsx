@@ -286,84 +286,76 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
           head.rotation.z += (targetHeadZ - head.rotation.z) * 0.07;
         }
 
-        // Expressive Arm & Hand Gestures (idle poses + emotion speaking gestures)
-        const gestureAmp = speaking ? 0.18 + mOpen * 0.25 : 0.025;
-        const excitedBoost = emo === "excited" || emo === "surprised" || emo === "angry" ? 1.35 : 1.0;
+        // Expressive Arm & Hand Gestures (keep upper arms tucked naturally; bend forearms forward via Y, not sideways via Z)
+        const gestureAmp = speaking ? 0.14 + mOpen * 0.18 : 0.02;
+        const excitedBoost = emo === "excited" || emo === "surprised" || emo === "angry" ? 1.3 : 1.0;
 
-        let targetLUpperZ = -1.2 + Math.sin(elapsed * 1.9) * 0.02;
-        let targetRUpperZ = 1.2 - Math.cos(elapsed * 1.7) * 0.02;
-        let targetLUpperX = -0.05;
-        let targetRUpperX = -0.05;
-        let targetLLowerZ = 0.16;
-        let targetRLowerZ = -0.16;
+        let targetLUpperZ = -1.3;
+        let targetRUpperZ = 1.3;
+        let targetLUpperY = -0.06;
+        let targetRUpperY = 0.06;
+        let targetLUpperX = 0;
+        let targetRUpperX = 0;
+        let targetLLowerZ = 0;
+        let targetRLowerZ = 0;
         let targetLLowerY = -0.22;
         let targetRLowerY = 0.22;
-        let targetLHandZ = Math.sin(elapsed * 1.6) * 0.05;
-        let targetRHandZ = Math.cos(elapsed * 1.6) * 0.05;
+        let targetLHandZ = Math.sin(elapsed * 1.6) * 0.04;
+        let targetRHandZ = Math.cos(elapsed * 1.6) * 0.04;
 
         if (speaking) {
           if (emo === "thinking") {
-            targetRUpperX = -0.48;
-            targetRLowerZ = -0.92;
-            targetRUpperZ = 1.05;
-            targetLUpperZ = -1.18;
-            targetLLowerZ = 0.28;
+            targetRUpperY = 0.55;
+            targetRUpperZ = 1.15;
+            targetRLowerY = 1.35;
           } else if (emo === "angry") {
-            targetLUpperZ = -1.02 + Math.sin(elapsed * 5.2) * 0.12;
-            targetRUpperZ = 1.02 - Math.cos(elapsed * 5.2) * 0.12;
-            targetLUpperX = -0.34 - Math.abs(Math.sin(elapsed * 4.5)) * 0.18;
-            targetRUpperX = -0.34 - Math.abs(Math.cos(elapsed * 4.5)) * 0.18;
-            targetLLowerZ = 0.68 + Math.sin(elapsed * 5.5) * 0.16;
-            targetRLowerZ = -0.68 - Math.cos(elapsed * 5.5) * 0.16;
-            targetLHandZ = Math.sin(elapsed * 7.0) * 0.22;
-            targetRHandZ = Math.cos(elapsed * 7.0) * 0.22;
+            targetLUpperY = -0.35 - Math.abs(Math.sin(elapsed * 4.5)) * 0.18;
+            targetRUpperY = 0.35 + Math.abs(Math.cos(elapsed * 4.5)) * 0.18;
+            targetLLowerY = -0.85 - Math.sin(elapsed * 5.2) * 0.15;
+            targetRLowerY = 0.85 + Math.cos(elapsed * 5.2) * 0.15;
+            targetLHandZ = Math.sin(elapsed * 7.0) * 0.18;
+            targetRHandZ = Math.cos(elapsed * 7.0) * 0.18;
           } else {
-            targetLUpperZ = -1.14 + Math.sin(elapsed * 2.1) * gestureAmp * excitedBoost * 0.45 + 0.1;
-            targetRUpperZ = 1.14 - Math.cos(elapsed * 1.9) * gestureAmp * excitedBoost * 0.45 - 0.1;
-            targetLUpperX = -0.22 - Math.abs(Math.sin(elapsed * 2.6)) * gestureAmp * excitedBoost * 0.55;
-            targetRUpperX = -0.22 - Math.abs(Math.cos(elapsed * 2.3)) * gestureAmp * excitedBoost * 0.55;
-            targetLLowerZ = 0.45 + Math.sin(elapsed * 3.1) * 0.18;
-            targetRLowerZ = -0.45 - Math.cos(elapsed * 2.8) * 0.18;
-            targetLLowerY = -0.38;
-            targetRLowerY = 0.38;
-            targetLHandZ = Math.sin(elapsed * 4.2) * 0.16;
-            targetRHandZ = Math.cos(elapsed * 3.9) * 0.16;
+            targetLUpperY = -0.18 - Math.abs(Math.sin(elapsed * 2.4)) * gestureAmp * excitedBoost;
+            targetRUpperY = 0.18 + Math.abs(Math.cos(elapsed * 2.2)) * gestureAmp * excitedBoost;
+            targetLLowerY = -0.55 - Math.sin(elapsed * 3.0) * 0.22;
+            targetRLowerY = 0.55 + Math.cos(elapsed * 2.8) * 0.22;
+            targetLHandZ = Math.sin(elapsed * 4.2) * 0.14;
+            targetRHandZ = Math.cos(elapsed * 3.9) * 0.14;
           }
         } else {
-          // 5 distinct natural feminine idle poses
+          // Natural feminine idle poses (no outward flapping)
           if (idlePose === 1) {
-            // Cute wave / hand near shoulder-cheek
-            targetRUpperZ = 0.95;
-            targetRUpperX = -0.42;
-            targetRLowerZ = -0.95;
-            targetRLowerY = 0.45;
-            targetRHandZ = Math.sin(elapsed * 4.0) * 0.18;
+            // Cute gentle wave with right hand in front
+            targetRUpperZ = 0.92;
+            targetRUpperY = 0.65;
+            targetRLowerY = 1.25;
+            targetRHandZ = Math.sin(elapsed * 4.2) * 0.2;
           } else if (idlePose === 2) {
-            // Curious / thoughtful slight chin rest
-            targetLUpperZ = -1.12;
-            targetLUpperX = -0.26;
-            targetLLowerZ = 0.65;
-            targetLLowerY = -0.45;
+            // Curious / thoughtful pose with left hand raised in front
+            targetLUpperZ = -1.18;
+            targetLUpperY = -0.45;
+            targetLLowerY = -1.1;
           } else if (idlePose === 3) {
-            // Hands clasped / gentle front gesture
-            targetLUpperZ = -1.1;
-            targetRUpperZ = 1.1;
-            targetLUpperX = -0.22;
-            targetRUpperX = -0.22;
-            targetLLowerZ = 0.52;
-            targetRLowerZ = -0.52;
-            targetLLowerY = -0.48;
-            targetRLowerY = 0.48;
+            // Hands gently folded/clasped in front of waist
+            targetLUpperZ = -1.26;
+            targetRUpperZ = 1.26;
+            targetLUpperY = -0.28;
+            targetRUpperY = 0.28;
+            targetLLowerY = -0.78;
+            targetRLowerY = 0.78;
           }
         }
 
         const lerpRate = speaking ? 0.12 : 0.055;
         if (lUpper) {
           lUpper.rotation.z += (targetLUpperZ - lUpper.rotation.z) * lerpRate;
+          lUpper.rotation.y += (targetLUpperY - lUpper.rotation.y) * lerpRate;
           lUpper.rotation.x += (targetLUpperX - lUpper.rotation.x) * lerpRate;
         }
         if (rUpper) {
           rUpper.rotation.z += (targetRUpperZ - rUpper.rotation.z) * lerpRate;
+          rUpper.rotation.y += (targetRUpperY - rUpper.rotation.y) * lerpRate;
           rUpper.rotation.x += (targetRUpperX - rUpper.rotation.x) * lerpRate;
         }
         if (lLower) {
