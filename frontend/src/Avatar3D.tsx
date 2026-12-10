@@ -316,13 +316,13 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
 
         if (speaking) {
           if (emo === "thinking") {
-            targetRUpperZ = 0.62;
-            targetRUpperY = 0.95;
+            targetRUpperZ = 0.50;
+            targetRUpperY = 0.92;
             targetRUpperX = -0.25;
-            targetRLowerY = 1.72 + Math.sin(elapsed * 3.2) * 0.03;
-            targetRLowerZ = -0.35;
-            targetRHandZ = -0.25 + Math.sin(elapsed * 3.2) * 0.05;
-            targetRHandY = 0.55;
+            targetRLowerY = 1.68 + Math.sin(elapsed * 3.2) * 0.03;
+            targetRLowerZ = -0.42;
+            targetRHandZ = -0.10 + Math.sin(elapsed * 3.2) * 0.04;
+            targetRHandY = 0.75;
           } else if (emo === "angry") {
             targetLUpperY = -0.35 - Math.abs(Math.sin(elapsed * 4.5)) * 0.18;
             targetRUpperY = 0.35 + Math.abs(Math.cos(elapsed * 4.5)) * 0.18;
@@ -348,13 +348,13 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
             targetRHandZ = Math.sin(elapsed * 4.2) * 0.2;
           } else if (idlePose === 2) {
             // Cute index fingertip gently bitten at smiling lips (matches reference photo)
-            targetRUpperZ = 0.62;
-            targetRUpperY = 0.95;
+            targetRUpperZ = 0.50;
+            targetRUpperY = 0.92;
             targetRUpperX = -0.25;
-            targetRLowerY = 1.72 + Math.sin(elapsed * 3.2) * 0.03;
-            targetRLowerZ = -0.35;
-            targetRHandZ = -0.25 + Math.sin(elapsed * 3.2) * 0.05;
-            targetRHandY = 0.55;
+            targetRLowerY = 1.68 + Math.sin(elapsed * 3.2) * 0.03;
+            targetRLowerZ = -0.42;
+            targetRHandZ = -0.10 + Math.sin(elapsed * 3.2) * 0.04;
+            targetRHandY = 0.75;
           } else if (idlePose === 3) {
             // Hands gently folded/clasped in front of waist
             targetLUpperZ = -1.26;
@@ -395,9 +395,9 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
 
         // Cute finger-bite pose: curve index slightly at lips, curl thumb/middle/ring/little into soft fist
         const fingerPoint = (!speaking && idlePose === 2) || (speaking && emo === "thinking");
-        const targetIndex1 = fingerPoint ? 0.28 + Math.sin(elapsed * 3.2) * 0.05 : 0.12;
-        const targetIndex2 = fingerPoint ? 0.58 : 0.12;
-        const targetIndex3 = fingerPoint ? 0.48 : 0.1;
+        const targetIndex1 = fingerPoint ? 0.22 + Math.sin(elapsed * 3.2) * 0.04 : 0.12;
+        const targetIndex2 = fingerPoint ? 0.42 : 0.12;
+        const targetIndex3 = fingerPoint ? 0.35 : 0.1;
         const targetThumb = fingerPoint ? 0.65 : 0.1;
         const targetCurl = fingerPoint ? 1.35 : 0.18;
         if (rThumb1) rThumb1.rotation.y += (targetThumb - rThumb1.rotation.y) * lerpRate;
