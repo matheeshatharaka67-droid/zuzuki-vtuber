@@ -79,6 +79,7 @@ class AIBrain:
             lambda: deque(maxlen=30)
         )
         self._last_mod_warn: dict[tuple[str, str], float] = {}
+        self._welcomed_authors: dict[str, set[str]] = defaultdict(set)
 
     def reload_client(self, keys: list[str]) -> None:
         self._client = genai.Client(api_key=keys[0]) if keys else None
@@ -118,7 +119,12 @@ class AIBrain:
         return None, None
 
     def _fallback_reply(
-        self, author: str, message: str, is_event: bool, mod_type: str | None
+        self,
+        author: str,
+        message: str,
+        is_event: bool,
+        mod_type: str | None,
+        is_new_viewer: bool = False,
     ) -> dict[str, Any]:
         if mod_type == "profanity":
             return {
@@ -137,6 +143,12 @@ class AIBrain:
                 "should_reply": True,
                 "emotion": "excited",
                 "text": "අඩෝ පට්ටම වැඩක්නේ, සුපිරි සෙල්ලමක්!",
+            }
+        if is_new_viewer:
+            return {
+                "should_reply": True,
+                "emotion": "happy",
+                "text": f"ආයුබෝවන් {author}, අපේ ලයිව් එකට සාදරයෙන් පිළිගන්නවා!",
             }
         if is_likely_question_or_mention(message):
             return {
@@ -175,12 +187,22 @@ class AIBrain:
             else self._detect_moderation_reason(channel, author, message)
         )
 
-        # Save Free Tier quota: skip Gemini for casual chatter that has no question/mention and no moderation alert
-        if not is_event and not mod_type and not is_likely_question_or_mention(message):
+        author_key = author.strip().lower()
+        is_new_viewer = (
+            not is_event
+            and not mod_type
+            and bool(author_key)
+            and author_key not in self._welcomed_authors[channel]
+        )
+        if not is_event and author_key:
+            self._welcomed_authors[channel].add(author_key)
+
+        # Save Free Tier quota: skip Gemini for casual chatter unless new viewer, question/mention, or moderation
+        if not is_event and not mod_type and not is_new_viewer and not is_likely_question_or_mention(message):
             return {"should_reply": False, "emotion": "neutral", "text": ""}
 
         if not self._client:
-            return self._fallback_reply(author, message, is_event, mod_type)
+            return self._fallback_reply(author, message, is_event, mod_type, is_new_viewer)
 
         history_lines = "\n".join(self._history[channel])
         user_content = (
@@ -199,6 +221,12 @@ class AIBrain:
             )
         elif is_event:
             user_content += f"[LIVE GAME EVENT]: {message}"
+        elif is_new_viewer:
+            user_content += (
+                f"[NEW VIEWER WELCOME - {author}]: {message}\n"
+                f"Welcome {author} warmly to the live stream by name in 1 short Sinhala sentence"
+                + (" and briefly reply to their message." if is_likely_question_or_mention(message) else "!")
+            )
         else:
             user_content += f"[LIVE CHAT - {author}]: {message}"
 
@@ -217,12 +245,12 @@ class AIBrain:
                 timeout=4.0,
             )
             parsed = self._parse_json_response(response.text or "")
-            if (mod_type or is_name_mention(message)) and not parsed.get("should_reply"):
+            if (mod_type or is_new_viewer or is_name_mention(message)) and not parsed.get("should_reply"):
                 parsed = {
                     "should_reply": True,
                     "emotion": "happy",
                     "text": f"{author}, ඔව් කියන්න, මම අහගෙන ඉන්නේ!",
-                } if is_name_mention(message) and not mod_type else self._fallback_reply(author, message, is_event, mod_type)
+                } if is_name_mention(message) and not mod_type else self._fallback_reply(author, message, is_event, mod_type, is_new_viewer)
         except Exception:
             parsed = (
                 {
@@ -231,7 +259,7 @@ class AIBrain:
                     "text": f"{author}, ඔව් කියන්න, මම අහගෙන ඉන්නේ!",
                 }
                 if is_name_mention(message) and not mod_type
-                else self._fallback_reply(author, message, is_event, mod_type)
+                else self._fallback_reply(author, message, is_event, mod_type, is_new_viewer)
             )
         if parsed["should_reply"]:
             self._history[channel].append(
