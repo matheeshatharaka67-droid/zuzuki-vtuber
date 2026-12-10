@@ -172,7 +172,7 @@ async def synthesize_speech_base64(text: str) -> tuple[str, str]:
                                 ),
                             ),
                         ),
-                        timeout=4.5,
+                        timeout=12.0,
                     )
                     part = response.candidates[0].content.parts[0].inline_data
                     if part and part.data:
@@ -185,10 +185,10 @@ async def synthesize_speech_base64(text: str) -> tuple[str, str]:
                             mime = "audio/wav"
                         return base64.b64encode(audio_bytes).decode("ascii"), mime
                 except Exception as exc:
-                    err_str = str(exc)
+                    err_str = str(exc) or type(exc).__name__
                     if "429" in err_str or "RESOURCE_EXHAUSTED" in err_str:
                         _exhausted_until[(key_idx, model_name)] = now + 3600.0
-                    logger.warning("Gemini TTS key#%d %s failed (%s)", key_idx, model_name, exc)
+                    logger.warning("Gemini TTS key#%d %s failed (%s)", key_idx, model_name, err_str)
 
     # Offline Piper Sinhala Neural TTS (100% Free, Unlimited, Fast)
     try:
