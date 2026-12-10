@@ -38,6 +38,8 @@ export default function App() {
   const [simAuthor, setSimAuthor] = useState("Kavindu");
   const [simMessage, setSimMessage] = useState("akka me boss wa gahanna ba wage, mokada karanne?");
   const [ytVideoId, setYtVideoId] = useState("");
+  const [directText, setDirectText] = useState("");
+  const [directEmotion, setDirectEmotion] = useState<Emotion>("happy");
   const [apiKeysInput, setApiKeysInput] = useState("");
   const [tunnelBaseUrl, setTunnelBaseUrl] = useState<string>("");
   const [ttsQuota, setTtsQuota] = useState<{ used: number; limit: number; remaining: number } | null>(null);
@@ -300,6 +302,30 @@ export default function App() {
     ? `${tunnelBaseUrl}/?mode=overlay&channel=${encodeURIComponent(channel)}`
     : "";
 
+  const sendDirectSpeak = async () => {
+    if (!directText.trim()) return;
+    setBusy(true);
+    await unlockAudio();
+    try {
+      const res = await fetch(`${API_BASE}/api/speak/direct`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          channel,
+          text: directText,
+          emotion: directEmotion,
+        }),
+      });
+      if (!res.ok) throw new Error("Request failed");
+      setDirectText("");
+      setStatusNote("Zuzuki කියවනවා...");
+    } catch {
+      setStatusNote("Direct speak යවන්න බැරි වුණා.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleGetTunnelLink = async () => {
     setBusy(true);
     setStatusNote("Public tunnel link එක ගන්නවා...");
@@ -518,7 +544,40 @@ export default function App() {
         </div>
 
         <div style={{ background: "var(--card-bg)", border: "1px solid var(--border)", borderRadius: "20px", padding: "16px 20px" }}>
-          <h3 style={{ marginTop: 0, marginBottom: "8px", fontSize: "15px" }}>4. Gemini API Keys (Settings)</h3>
+          <h3 style={{ marginTop: 0, marginBottom: "8px", fontSize: "15px" }}>4. Direct Speak (ඔයා Type කරන දේ කෙලින්ම කියවන්න)</h3>
+          <div style={{ display: "flex", gap: "8px", marginBottom: "8px" }}>
+            <input
+              value={directText}
+              onChange={(e) => setDirectText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !busy) void sendDirectSpeak();
+              }}
+              placeholder="Zuzuki ලවා කියවන්න ඕන දේ මෙතන type කරන්න..."
+              style={{ flex: 1, padding: "9px 10px", borderRadius: "10px", border: "1px solid var(--border)", background: "#101220", color: "#fff", fontSize: "13px" }}
+            />
+            <select
+              value={directEmotion}
+              onChange={(e) => setDirectEmotion(e.target.value as Emotion)}
+              style={{ padding: "8px", borderRadius: "10px", border: "1px solid var(--border)", background: "#101220", color: "#fff", fontSize: "12px" }}
+            >
+              <option value="happy">Happy</option>
+              <option value="excited">Excited</option>
+              <option value="surprised">Surprised</option>
+              <option value="thinking">Thinking</option>
+              <option value="neutral">Neutral</option>
+            </select>
+            <button
+              disabled={busy || !directText.trim()}
+              onClick={sendDirectSpeak}
+              style={{ padding: "9px 14px", borderRadius: "10px", border: "none", background: "var(--accent)", color: "#fff", cursor: "pointer", fontWeight: 600 }}
+            >
+              Speak
+            </button>
+          </div>
+        </div>
+
+        <div style={{ background: "var(--card-bg)", border: "1px solid var(--border)", borderRadius: "20px", padding: "16px 20px" }}>
+          <h3 style={{ marginTop: 0, marginBottom: "8px", fontSize: "15px" }}>5. Gemini API Keys (Settings)</h3>
           <div style={{ display: "flex", gap: "8px" }}>
             <input
               type="password"

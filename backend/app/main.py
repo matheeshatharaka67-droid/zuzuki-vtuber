@@ -72,6 +72,12 @@ class SaveKeysRequest(BaseModel):
     api_keys: str
 
 
+class DirectSpeakRequest(BaseModel):
+    channel: str = "demo"
+    text: str
+    emotion: str = "happy"
+
+
 async def process_and_broadcast(
     channel: str,
     author: str,
@@ -141,6 +147,29 @@ async def simulate_chat(req: SimulateChatRequest) -> dict:
         "emotion": payload["emotion"],
         "text": payload["text"],
     }
+
+
+@app.post("/api/speak/direct")
+async def direct_speak(req: DirectSpeakRequest) -> dict:
+    text = req.text.strip()
+    if not text:
+        return {"ok": False, "error": "Empty text"}
+    audio_base64, audio_mime_type = await synthesize_speech_base64(text)
+    payload = {
+        "type": "speak",
+        "channel": req.channel,
+        "ai_name": settings.AI_NAME,
+        "author": "",
+        "question": "",
+        "is_event": False,
+        "emotion": req.emotion or "happy",
+        "text": text,
+        "audio_base64": audio_base64,
+        "audio_mime_type": audio_mime_type,
+        "tts_quota": get_tts_quota_status(),
+    }
+    await manager.broadcast(req.channel, payload)
+    return {"ok": True, "text": text, "emotion": payload["emotion"]}
 
 
 @app.post("/api/youtube/start")
