@@ -187,7 +187,8 @@ async def synthesize_speech_base64(text: str) -> tuple[str, str]:
                 except Exception as exc:
                     err_str = str(exc) or type(exc).__name__
                     if "429" in err_str or "RESOURCE_EXHAUSTED" in err_str:
-                        _exhausted_until[(key_idx, model_name)] = now + 3600.0
+                        cooldown = 3600.0 if "PerDay" in err_str or "per day" in err_str.lower() else 65.0
+                        _exhausted_until[(key_idx, model_name)] = now + cooldown
                     logger.warning("Gemini TTS key#%d %s failed (%s)", key_idx, model_name, err_str)
 
     # Offline Piper Sinhala Neural TTS (100% Free, Unlimited, Fast)
