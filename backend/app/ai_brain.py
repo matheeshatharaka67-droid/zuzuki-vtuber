@@ -8,8 +8,8 @@ from google import genai
 from google.genai import types
 from app.config import settings
 
-Emotion = Literal["neutral", "happy", "excited", "surprised", "thinking"]
-VALID_EMOTIONS: set[str] = {"neutral", "happy", "excited", "surprised", "thinking"}
+Emotion = Literal["neutral", "happy", "excited", "surprised", "thinking", "angry"]
+VALID_EMOTIONS: set[str] = {"neutral", "happy", "excited", "surprised", "thinking", "angry"}
 
 PROFANITY_PATTERN = re.compile(
     r"(\b(?:wesi|vesi|badda|baduwa|huko|huka|hutta|huththa|huththi|pakaya|pako|paka|ponnaya|"
@@ -60,7 +60,7 @@ WHEN `should_reply` IS true:
 Respond strictly in valid JSON:
 {{
   "should_reply": true | false,
-  "emotion": "happy" | "excited" | "surprised" | "thinking" | "neutral",
+  "emotion": "happy" | "excited" | "surprised" | "thinking" | "angry" | "neutral",
   "text": "කෙටි සිංහල පිළිතුර (or empty string if should_reply is false)"
 }}
 """.strip()
@@ -123,13 +123,13 @@ class AIBrain:
         if mod_type == "profanity":
             return {
                 "should_reply": True,
-                "emotion": "surprised",
+                "emotion": "angry",
                 "text": f"{author}, කරුණාකරලා කුණුහරුප කියන්න එපා, හොඳින් කතා කරන්න!",
             }
         if mod_type == "spam":
             return {
                 "should_reply": True,
-                "emotion": "surprised",
+                "emotion": "angry",
                 "text": f"{author}, අනේ එකම දේ දාලා චැට් එක පුරවන්න එපා!",
             }
         if is_event:

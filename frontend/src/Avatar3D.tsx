@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { VRM, VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
 
-export type Emotion = "neutral" | "happy" | "excited" | "surprised" | "thinking";
+export type Emotion = "neutral" | "happy" | "excited" | "surprised" | "thinking" | "angry";
 
 interface Avatar3DProps {
   mouthOpen: number; // 0.0 to 1.0
@@ -22,6 +22,7 @@ const EMOTION_HEX: Record<Emotion, number> = {
   excited: 0x38bdf8,
   surprised: 0xfacc15,
   thinking: 0xa855f7,
+  angry: 0xef4444,
   neutral: 0x60a5fa,
 };
 
@@ -30,6 +31,7 @@ const EMOTION_CSS: Record<Emotion, string> = {
   excited: "#38bdf8",
   surprised: "#facc15",
   thinking: "#a855f7",
+  angry: "#ef4444",
   neutral: "#60a5fa",
 };
 
@@ -293,6 +295,7 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
           em.setValue("ou", speaking ? Math.max(0, Math.sin(elapsed * 9) * mouthVal * 0.25) : 0);
           em.setValue("happy", (emo === "happy" || emo === "excited") ? (speaking ? 0.2 : 0.45) : 0);
           em.setValue("surprised", emo === "surprised" && !speaking ? 0.6 : 0);
+          em.setValue("angry", emo === "angry" ? 0.9 : 0);
         }
 
         activeVrm.update(delta);

@@ -610,6 +610,7 @@ export default function App() {
               <option value="excited">Excited</option>
               <option value="surprised">Surprised</option>
               <option value="thinking">Thinking</option>
+              <option value="angry">Angry</option>
               <option value="neutral">Neutral</option>
             </select>
             <button
