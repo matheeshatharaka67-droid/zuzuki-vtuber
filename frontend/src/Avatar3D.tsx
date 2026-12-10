@@ -45,6 +45,7 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
   const mountRef = useRef<HTMLDivElement | null>(null);
   const stateRef = useRef({ mouthOpen, emotion, isSpeaking });
   const [vrmLoaded, setVrmLoaded] = useState(false);
+  const [vrmStatus, setVrmStatus] = useState<"loading" | "loaded" | "error">("loading");
 
   useEffect(() => {
     stateRef.current = { mouthOpen, emotion, isSpeaking };
@@ -56,6 +57,7 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
 
     let disposed = false;
     setVrmLoaded(false);
+    setVrmStatus("loading");
 
     const width = container.clientWidth || 320;
     const height = container.clientHeight || 340;
@@ -84,8 +86,9 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
     rimLight.position.set(-1.5, 1.8, -1.5);
     scene.add(rimLight);
 
-    // Fallback simple 3D bust (shown only when no .vrm is loaded)
+    // Fallback simple 3D bust (only added if VRM fails after retries)
     const fallbackGroup = new THREE.Group();
+    fallbackGroup.visible = false;
     scene.add(fallbackGroup);
 
     const skinMat = new THREE.MeshStandardMaterial({ color: 0xffdfd2, roughness: 0.55 });
@@ -117,52 +120,63 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
     hudRing.position.set(0, 1.32, -0.7);
     scene.add(hudRing);
 
-    // Try loading VRM model
+    // Try loading VRM model with automatic retries (for 18MB download over tunnel)
     let activeVrm: VRM | null = null;
     const loader = new GLTFLoader();
     loader.register((parser) => new VRMLoaderPlugin(parser));
 
-    loader.load(
-      vrmUrl,
-      (gltf) => {
-        if (disposed) return;
-        const vrm = gltf.userData.vrm as VRM | undefined;
-        if (!vrm) return;
+    const loadVrmWithRetry = (attempt: number) => {
+      if (disposed) return;
+      loader.load(
+        vrmUrl,
+        (gltf) => {
+          if (disposed) return;
+          const vrm = gltf.userData.vrm as VRM | undefined;
+          if (!vrm) return;
 
-        VRMUtils.removeUnnecessaryVertices(gltf.scene);
-        VRMUtils.combineSkeletons(gltf.scene);
-        VRMUtils.rotateVRM0(vrm);
+          VRMUtils.removeUnnecessaryVertices(gltf.scene);
+          VRMUtils.combineSkeletons(gltf.scene);
+          VRMUtils.rotateVRM0(vrm);
 
-        // Relax arms down from T-pose
-        const leftUpperArm = vrm.humanoid?.getNormalizedBoneNode("leftUpperArm");
-        const rightUpperArm = vrm.humanoid?.getNormalizedBoneNode("rightUpperArm");
-        const leftLowerArm = vrm.humanoid?.getNormalizedBoneNode("leftLowerArm");
-        const rightLowerArm = vrm.humanoid?.getNormalizedBoneNode("rightLowerArm");
-        if (leftUpperArm) leftUpperArm.rotation.z = -1.2;
-        if (rightUpperArm) rightUpperArm.rotation.z = 1.2;
-        if (leftLowerArm) leftLowerArm.rotation.y = -0.18;
-        if (rightLowerArm) rightLowerArm.rotation.y = 0.18;
+          // Relax arms down from T-pose
+          const leftUpperArm = vrm.humanoid?.getNormalizedBoneNode("leftUpperArm");
+          const rightUpperArm = vrm.humanoid?.getNormalizedBoneNode("rightUpperArm");
+          const leftLowerArm = vrm.humanoid?.getNormalizedBoneNode("leftLowerArm");
+          const rightLowerArm = vrm.humanoid?.getNormalizedBoneNode("rightLowerArm");
+          if (leftUpperArm) leftUpperArm.rotation.z = -1.2;
+          if (rightUpperArm) rightUpperArm.rotation.z = 1.2;
+          if (leftLowerArm) leftLowerArm.rotation.y = -0.18;
+          if (rightLowerArm) rightLowerArm.rotation.y = 0.18;
 
-        // Frame camera nicely on VRM head / upper chest
-        const headNode = vrm.humanoid?.getNormalizedBoneNode("head");
-        if (headNode) {
-          const headPos = new THREE.Vector3();
-          headNode.getWorldPosition(headPos);
-          camera.position.set(0, headPos.y + 0.02, 1.35);
-          camera.lookAt(0, headPos.y - 0.08, 0);
-          hudRing.position.set(0, headPos.y - 0.08, -0.65);
+          // Frame camera nicely on VRM head / upper chest
+          const headNode = vrm.humanoid?.getNormalizedBoneNode("head");
+          if (headNode) {
+            const headPos = new THREE.Vector3();
+            headNode.getWorldPosition(headPos);
+            camera.position.set(0, headPos.y + 0.02, 1.35);
+            camera.lookAt(0, headPos.y - 0.08, 0);
+            hudRing.position.set(0, headPos.y - 0.08, -0.65);
+          }
+
+          scene.remove(fallbackGroup);
+          scene.add(vrm.scene);
+          activeVrm = vrm;
+          setVrmLoaded(true);
+          setVrmStatus("loaded");
+        },
+        undefined,
+        () => {
+          if (disposed) return;
+          if (attempt < 3) {
+            window.setTimeout(() => loadVrmWithRetry(attempt + 1), 2000);
+          } else {
+            fallbackGroup.visible = true;
+            setVrmStatus("error");
+          }
         }
-
-        scene.remove(fallbackGroup);
-        scene.add(vrm.scene);
-        activeVrm = vrm;
-        setVrmLoaded(true);
-      },
-      undefined,
-      () => {
-        // No .vrm found at vrmUrl; keep fallback 3D bust silently
-      }
-    );
+      );
+    };
+    loadVrmWithRetry(1);
 
     let rafId = 0;
     const clock = new THREE.Clock();
@@ -392,8 +406,10 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
       />
 
       {!vrmLoaded && (
-        <div style={{ fontSize: "11px", color: "#9aa0c2", marginTop: "2px" }}>
-          Realistic 3D සඳහා .vrm model එකක් upload කරන්න
+        <div style={{ fontSize: "12px", color: "#9aa0c2", marginTop: "2px" }}>
+          {vrmStatus === "loading"
+            ? "Loading Zuzuki 3D Model..."
+            : "Realistic 3D සඳහා .vrm model එකක් upload කරන්න"}
         </div>
       )}
     </div>
