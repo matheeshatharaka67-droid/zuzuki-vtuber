@@ -118,10 +118,7 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
     fbBand.position.y = 0.04;
     fbHead.add(fbBand);
 
-    const hudRing = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.008, 12, 64), glowMat);
-    hudRing.position.set(0, 1.32, -0.65);
-    hudRing.visible = false;
-    scene.add(hudRing);
+    // Background halo ring removed per user preference
 
     // Try loading VRM model with automatic retries (for 18MB download over tunnel)
     let activeVrm: VRM | null = null;
@@ -158,8 +155,6 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
             headNode.getWorldPosition(headPos);
             camera.position.set(0, headPos.y + 0.02, 1.35);
             camera.lookAt(0, headPos.y - 0.08, 0);
-            hudRing.position.set(0, headPos.y - 0.08, -0.65);
-            hudRing.visible = true;
           }
 
           scene.remove(fallbackGroup);
@@ -306,7 +301,6 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
         fbMouth.scale.y = 0.2 + openVal * 1.1;
       }
 
-      hudRing.rotation.z = elapsed * 0.25;
       renderer.render(scene, camera);
       rafId = requestAnimationFrame(animate);
     };
