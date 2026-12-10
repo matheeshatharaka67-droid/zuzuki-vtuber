@@ -242,6 +242,13 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
         const rLower = activeVrm.humanoid?.getNormalizedBoneNode("rightLowerArm");
         const lHand = activeVrm.humanoid?.getNormalizedBoneNode("leftHand");
         const rHand = activeVrm.humanoid?.getNormalizedBoneNode("rightHand");
+        const rIndex1 = activeVrm.humanoid?.getNormalizedBoneNode("rightIndexProximal");
+        const rMiddle1 = activeVrm.humanoid?.getNormalizedBoneNode("rightMiddleProximal");
+        const rMiddle2 = activeVrm.humanoid?.getNormalizedBoneNode("rightMiddleIntermediate");
+        const rRing1 = activeVrm.humanoid?.getNormalizedBoneNode("rightRingProximal");
+        const rRing2 = activeVrm.humanoid?.getNormalizedBoneNode("rightRingIntermediate");
+        const rLittle1 = activeVrm.humanoid?.getNormalizedBoneNode("rightLittleProximal");
+        const rLittle2 = activeVrm.humanoid?.getNormalizedBoneNode("rightLittleIntermediate");
 
         // Subtle breathing & feminine weight shift
         const breath = Math.sin(elapsed * 2.1);
@@ -332,10 +339,12 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
             targetRLowerY = 1.25;
             targetRHandZ = Math.sin(elapsed * 4.2) * 0.2;
           } else if (idlePose === 2) {
-            // Curious / thoughtful pose with left hand raised in front
-            targetLUpperZ = -1.18;
-            targetLUpperY = -0.45;
-            targetLLowerY = -1.1;
+            // Cute one-finger-on-cheek / chin pose (right index finger raised to cheek)
+            targetRUpperZ = 1.05;
+            targetRUpperY = 0.72;
+            targetRUpperX = -0.35;
+            targetRLowerY = 1.65;
+            targetRHandZ = 0.12;
           } else if (idlePose === 3) {
             // Hands gently folded/clasped in front of waist
             targetLUpperZ = -1.26;
@@ -372,6 +381,18 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
         if (rHand) {
           rHand.rotation.z += (targetRHandZ - rHand.rotation.z) * lerpRate;
         }
+
+        // Cute one-finger cheek pose: keep index straight and curl middle/ring/little fingers
+        const fingerPoint = (!speaking && idlePose === 2) || (speaking && emo === "thinking");
+        const targetIndex = fingerPoint ? 0.05 : 0.12;
+        const targetCurl = fingerPoint ? 1.25 : 0.18;
+        if (rIndex1) rIndex1.rotation.z += (targetIndex - rIndex1.rotation.z) * lerpRate;
+        if (rMiddle1) rMiddle1.rotation.z += (targetCurl - rMiddle1.rotation.z) * lerpRate;
+        if (rMiddle2) rMiddle2.rotation.z += (targetCurl - rMiddle2.rotation.z) * lerpRate;
+        if (rRing1) rRing1.rotation.z += (targetCurl - rRing1.rotation.z) * lerpRate;
+        if (rRing2) rRing2.rotation.z += (targetCurl - rRing2.rotation.z) * lerpRate;
+        if (rLittle1) rLittle1.rotation.z += (targetCurl - rLittle1.rotation.z) * lerpRate;
+        if (rLittle2) rLittle2.rotation.z += (targetCurl - rLittle2.rotation.z) * lerpRate;
 
         const em = activeVrm.expressionManager;
         if (em) {
