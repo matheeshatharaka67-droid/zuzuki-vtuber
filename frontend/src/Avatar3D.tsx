@@ -191,7 +191,7 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
     let nextWink = 9.0;
     let winkAmount = 0;
     let idlePose = 2;
-    let nextPoseAt = 12.0;
+    let nextPoseAt = 6.0;
     let lookTargetX = 0;
     let lookTargetY = 0;
     let nextLookAt = 2.5;
@@ -219,10 +219,12 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
       }
       winkAmount = Math.max(0, winkAmount - 0.08);
 
-      // Cycle natural idle poses & eye glances when not speaking
+      // Cycle natural idle poses sequentially (2 -> 1 -> 3 -> 0) & eye glances when not speaking
       if (elapsed > nextPoseAt) {
-        idlePose = (idlePose + 1 + Math.floor(Math.random() * 2)) % 4;
-        nextPoseAt = elapsed + 4.5 + Math.random() * 3.5;
+        const order = [2, 1, 3, 0];
+        const idx = order.indexOf(idlePose);
+        idlePose = order[(idx + 1) % order.length];
+        nextPoseAt = elapsed + 5.5;
       }
       if (elapsed > nextLookAt) {
         lookTargetX = (Math.random() - 0.5) * 0.22;
@@ -339,13 +341,15 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
             targetRHandZ = Math.cos(elapsed * 3.9) * 0.14;
           }
         } else {
-          // Natural feminine idle poses (no outward flapping)
+          // Natural feminine idle poses (all clearly visible above waist frame)
           if (idlePose === 1) {
-            // Cute gentle wave with right hand in front
-            targetRUpperZ = 0.92;
-            targetRUpperY = 0.65;
-            targetRLowerY = 1.25;
-            targetRHandZ = Math.sin(elapsed * 4.2) * 0.2;
+            // Cute gentle wave with right hand raised near shoulder/cheek
+            targetRUpperZ = 0.85;
+            targetRUpperY = 0.95;
+            targetRUpperX = -0.35;
+            targetRLowerY = 1.65;
+            targetRLowerZ = -0.45;
+            targetRHandZ = Math.sin(elapsed * 5.0) * 0.28;
           } else if (idlePose === 2) {
             // Cute index fingertip gently bitten inside smiling lips (elbow tucked close to body)
             targetRUpperZ = 0.88;
@@ -356,13 +360,17 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
             targetRHandZ = 0.28 + Math.sin(elapsed * 3.2) * 0.03;
             targetRHandY = 0.95;
           } else if (idlePose === 3) {
-            // Hands gently folded/clasped in front of waist
-            targetLUpperZ = -1.26;
-            targetRUpperZ = 1.26;
-            targetLUpperY = -0.28;
-            targetRUpperY = 0.28;
-            targetLLowerY = -0.78;
-            targetRLowerY = 0.78;
+            // Hands gently folded/clasped in front of chest (visible above gold bow)
+            targetLUpperZ = -1.08;
+            targetRUpperZ = 1.08;
+            targetLUpperY = -0.65;
+            targetRUpperY = 0.65;
+            targetLUpperX = -0.25;
+            targetRUpperX = -0.25;
+            targetLLowerY = -1.45;
+            targetRLowerY = 1.45;
+            targetLLowerZ = 0.22;
+            targetRLowerZ = -0.22;
           }
         }
 
