@@ -104,6 +104,23 @@ export default function App() {
     setIsSpeaking(true);
 
     try {
+      if (!item.audio_base64) {
+        let rafId = 0;
+        const updateMouth = () => {
+          setMouthOpen(0.2 + Math.random() * 0.45);
+          rafId = requestAnimationFrame(updateMouth);
+        };
+        updateMouth();
+        window.setTimeout(() => {
+          cancelAnimationFrame(rafId);
+          setMouthOpen(0);
+          setIsSpeaking(false);
+          playingRef.current = false;
+          playNextInQueue();
+        }, 2500);
+        return;
+      }
+
       const byteChars = atob(item.audio_base64);
       const byteNumbers = new Uint8Array(byteChars.length);
       for (let i = 0; i < byteChars.length; i++) {
@@ -120,7 +137,11 @@ export default function App() {
       }
       const ctx = audioCtxRef.current;
       if (ctx.state === "suspended") {
-        await ctx.resume();
+        // Never block indefinitely in OBS Browser Source where there is no user gesture
+        await Promise.race([
+          ctx.resume().catch(() => {}),
+          new Promise<void>((resolve) => window.setTimeout(resolve, 150)),
+        ]);
       }
       setAudioUnlocked(ctx.state === "running");
 
