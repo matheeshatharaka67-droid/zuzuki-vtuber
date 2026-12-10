@@ -360,17 +360,17 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
             targetRHandZ = 0.28 + Math.sin(elapsed * 3.2) * 0.03;
             targetRHandY = 0.95;
           } else if (idlePose === 3) {
-            // Hands gently folded/clasped in front of chest (visible above gold bow)
-            targetLUpperZ = -1.08;
-            targetRUpperZ = 1.08;
-            targetLUpperY = -0.65;
-            targetRUpperY = 0.65;
-            targetLUpperX = -0.25;
-            targetRUpperX = -0.25;
-            targetLLowerY = -1.45;
-            targetRLowerY = 1.45;
-            targetLLowerZ = 0.22;
-            targetRLowerZ = -0.22;
+            // Hands gently held together lower down in front of waist
+            targetLUpperZ = -1.24;
+            targetRUpperZ = 1.24;
+            targetLUpperY = -0.35;
+            targetRUpperY = 0.35;
+            targetLUpperX = -0.1;
+            targetRUpperX = -0.1;
+            targetLLowerY = -1.05;
+            targetRLowerY = 1.05;
+            targetLLowerZ = 0.02;
+            targetRLowerZ = -0.02;
           }
         }
 
