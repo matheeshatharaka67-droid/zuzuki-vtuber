@@ -1,3 +1,4 @@
+import asyncio
 import json
 import re
 import time
@@ -202,15 +203,18 @@ class AIBrain:
             user_content += f"[LIVE CHAT - {author}]: {message}"
 
         try:
-            response = await self._client.aio.models.generate_content(
-                model=settings.GEMINI_MODEL,
-                contents=user_content,
-                config=types.GenerateContentConfig(
-                    system_instruction=SYSTEM_PROMPT,
-                    temperature=0.6,
-                    max_output_tokens=180,
-                    response_mime_type="application/json",
+            response = await asyncio.wait_for(
+                self._client.aio.models.generate_content(
+                    model=settings.GEMINI_MODEL,
+                    contents=user_content,
+                    config=types.GenerateContentConfig(
+                        system_instruction=SYSTEM_PROMPT,
+                        temperature=0.6,
+                        max_output_tokens=180,
+                        response_mime_type="application/json",
+                    ),
                 ),
+                timeout=4.0,
             )
             parsed = self._parse_json_response(response.text or "")
             if (mod_type or is_name_mention(message)) and not parsed.get("should_reply"):

@@ -71,7 +71,8 @@ class YouTubeChatManager:
                 )
                 while chat.is_alive() and not self._stop_flags.get(channel, False):
                     items = await asyncio.to_thread(lambda: chat.get().sync_items())
-                    for item in items:
+                    # Process at most the latest 2 items in a batch to avoid backlog lag
+                    for item in items[-2:]:
                         now = asyncio.get_event_loop().time()
                         msg = (item.message or "").strip()
                         if not msg:
@@ -80,8 +81,8 @@ class YouTubeChatManager:
                         if is_abusive_message(msg) or is_likely_question_or_mention(msg) or (now - last_processed >= cooldown_seconds):
                             last_processed = now
                             logger.info("[YT %s] %s: %s", channel, item.author.name, msg)
-                            await on_message(channel, item.author.name, msg)
-                    await asyncio.sleep(0.5)
+                            asyncio.create_task(on_message(channel, item.author.name, msg))
+                    await asyncio.sleep(0.25)
             except asyncio.CancelledError:
                 raise
             except Exception as exc:

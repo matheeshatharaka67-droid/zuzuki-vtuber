@@ -128,19 +128,22 @@ async def synthesize_speech_base64(text: str) -> tuple[str, str]:
                 if now < _exhausted_until.get((key_idx, model_name), 0.0):
                     continue
                 try:
-                    response = await client.aio.models.generate_content(
-                        model=model_name,
-                        contents=tts_text,
-                        config=types.GenerateContentConfig(
-                            response_modalities=["AUDIO"],
-                            speech_config=types.SpeechConfig(
-                                voice_config=types.VoiceConfig(
-                                    prebuilt_voice_config=types.PrebuiltVoiceConfig(
-                                        voice_name=settings.GEMINI_TTS_VOICE
+                    response = await asyncio.wait_for(
+                        client.aio.models.generate_content(
+                            model=model_name,
+                            contents=tts_text,
+                            config=types.GenerateContentConfig(
+                                response_modalities=["AUDIO"],
+                                speech_config=types.SpeechConfig(
+                                    voice_config=types.VoiceConfig(
+                                        prebuilt_voice_config=types.PrebuiltVoiceConfig(
+                                            voice_name=settings.GEMINI_TTS_VOICE
+                                        )
                                     )
-                                )
+                                ),
                             ),
                         ),
+                        timeout=4.5,
                     )
                     part = response.candidates[0].content.parts[0].inline_data
                     if part and part.data:
