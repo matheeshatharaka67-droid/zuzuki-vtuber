@@ -11,6 +11,7 @@ interface Avatar3DProps {
   isSpeaking: boolean;
   vrmUrl?: string;
   aiName?: string;
+  showSubtitle?: boolean;
   subtitle?: string;
   viewerQuestion?: string;
   viewerAuthor?: string;
@@ -38,6 +39,7 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
   isSpeaking,
   vrmUrl = "/avatar.vrm",
   aiName = "Zuzuki",
+  showSubtitle = true,
   subtitle,
   viewerQuestion,
   viewerAuthor,
@@ -344,7 +346,7 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
       }}
     >
       {/* Subtitle & Viewer Question Bubble */}
-      {(subtitle || viewerQuestion) && (
+      {showSubtitle && (subtitle || viewerQuestion) && (
         <div
           style={{
             maxWidth: "460px",

@@ -289,9 +289,7 @@ export default function App() {
           emotion={emotion}
           isSpeaking={isSpeaking}
           vrmUrl={vrmUrl}
-          subtitle={subtitle}
-          viewerQuestion={viewerQuestion}
-          viewerAuthor={viewerAuthor}
+          showSubtitle={false}
         />
       </div>
     );
