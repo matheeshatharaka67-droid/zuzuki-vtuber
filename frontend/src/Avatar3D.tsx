@@ -316,13 +316,13 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
 
         if (speaking) {
           if (emo === "thinking") {
-            targetRUpperZ = 0.50;
-            targetRUpperY = 0.92;
+            targetRUpperZ = 0.56;
+            targetRUpperY = 0.86;
             targetRUpperX = -0.25;
-            targetRLowerY = 1.68 + Math.sin(elapsed * 3.2) * 0.03;
-            targetRLowerZ = -0.42;
-            targetRHandZ = -0.10 + Math.sin(elapsed * 3.2) * 0.04;
-            targetRHandY = 0.75;
+            targetRLowerY = 1.62 + Math.sin(elapsed * 3.2) * 0.03;
+            targetRLowerZ = -0.38;
+            targetRHandZ = -0.05 + Math.sin(elapsed * 3.2) * 0.04;
+            targetRHandY = 1.15;
           } else if (emo === "angry") {
             targetLUpperY = -0.35 - Math.abs(Math.sin(elapsed * 4.5)) * 0.18;
             targetRUpperY = 0.35 + Math.abs(Math.cos(elapsed * 4.5)) * 0.18;
@@ -347,14 +347,14 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
             targetRLowerY = 1.25;
             targetRHandZ = Math.sin(elapsed * 4.2) * 0.2;
           } else if (idlePose === 2) {
-            // Cute index fingertip gently bitten at smiling lips (matches reference photo)
-            targetRUpperZ = 0.50;
-            targetRUpperY = 0.92;
+            // Cute index fingertip gently bitten inside smiling lips
+            targetRUpperZ = 0.56;
+            targetRUpperY = 0.86;
             targetRUpperX = -0.25;
-            targetRLowerY = 1.68 + Math.sin(elapsed * 3.2) * 0.03;
-            targetRLowerZ = -0.42;
-            targetRHandZ = -0.10 + Math.sin(elapsed * 3.2) * 0.04;
-            targetRHandY = 0.75;
+            targetRLowerY = 1.62 + Math.sin(elapsed * 3.2) * 0.03;
+            targetRLowerZ = -0.38;
+            targetRHandZ = -0.05 + Math.sin(elapsed * 3.2) * 0.04;
+            targetRHandY = 1.15;
           } else if (idlePose === 3) {
             // Hands gently folded/clasped in front of waist
             targetLUpperZ = -1.26;
@@ -395,9 +395,9 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
 
         // Cute finger-bite pose: curve index slightly at lips, curl thumb/middle/ring/little into soft fist
         const fingerPoint = (!speaking && idlePose === 2) || (speaking && emo === "thinking");
-        const targetIndex1 = fingerPoint ? 0.22 + Math.sin(elapsed * 3.2) * 0.04 : 0.12;
-        const targetIndex2 = fingerPoint ? 0.42 : 0.12;
-        const targetIndex3 = fingerPoint ? 0.35 : 0.1;
+        const targetIndex1 = fingerPoint ? 0.15 + Math.sin(elapsed * 3.2) * 0.04 : 0.12;
+        const targetIndex2 = fingerPoint ? 0.35 : 0.12;
+        const targetIndex3 = fingerPoint ? 0.3 : 0.1;
         const targetThumb = fingerPoint ? 0.65 : 0.1;
         const targetCurl = fingerPoint ? 1.35 : 0.18;
         if (rThumb1) rThumb1.rotation.y += (targetThumb - rThumb1.rotation.y) * lerpRate;
@@ -422,7 +422,7 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
             em.setValue("blinkRight", 0);
             em.setValue("blink", blinkAmount);
           }
-          const mouthVal = speaking ? Math.min(1, mOpen * 1.1) : idlePose === 2 ? 0.12 : 0;
+          const mouthVal = speaking ? Math.min(1, mOpen * 1.1) : idlePose === 2 ? 0.22 : 0;
           em.setValue("aa", mouthVal);
           em.setValue(
             "ou",
