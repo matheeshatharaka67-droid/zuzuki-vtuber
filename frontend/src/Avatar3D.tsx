@@ -219,9 +219,9 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
       }
       winkAmount = Math.max(0, winkAmount - 0.08);
 
-      // Cycle natural idle poses sequentially (2 -> 1 -> 3 -> 0) & eye glances when not speaking
+      // Cycle natural idle poses sequentially (2 -> 3 -> 0) & eye glances when not speaking
       if (elapsed > nextPoseAt) {
-        const order = [2, 1, 3, 0];
+        const order = [2, 3, 0];
         const idx = order.indexOf(idlePose);
         idlePose = order[(idx + 1) % order.length];
         nextPoseAt = elapsed + 5.5;
@@ -341,16 +341,8 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
             targetRHandZ = Math.cos(elapsed * 3.9) * 0.14;
           }
         } else {
-          // Natural feminine idle poses (all clearly visible above waist frame)
-          if (idlePose === 1) {
-            // Cute gentle wave with right hand raised near shoulder/cheek
-            targetRUpperZ = 0.85;
-            targetRUpperY = 0.95;
-            targetRUpperX = -0.35;
-            targetRLowerY = 1.65;
-            targetRLowerZ = -0.45;
-            targetRHandZ = Math.sin(elapsed * 5.0) * 0.28;
-          } else if (idlePose === 2) {
+          // Natural feminine idle poses
+          if (idlePose === 2) {
             // Cute index fingertip gently bitten inside smiling lips (elbow tucked close to body)
             targetRUpperZ = 0.88;
             targetRUpperY = 1.28;
