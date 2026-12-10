@@ -70,7 +70,7 @@ class YouTubeChatManager:
                     pytchat.create, video_id=video_id, interruptable=False
                 )
                 while chat.is_alive() and not self._stop_flags.get(channel, False):
-                    items = await asyncio.to_thread(lambda: chat.get().sync_items())
+                    items = await asyncio.to_thread(lambda: list(chat.get().sync_items()))
                     # Process at most the latest 2 items in a batch to avoid backlog lag
                     for item in items[-2:]:
                         now = asyncio.get_event_loop().time()
