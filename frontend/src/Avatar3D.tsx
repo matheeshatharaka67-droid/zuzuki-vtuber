@@ -191,8 +191,8 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
     let nextWink = 9.0;
     let winkAmount = 0;
     let idlePose = 0;
-    let nextPoseAt = 7.0;
-    let poseCycle = 0;
+    let nextPoseAt = 8.0;
+    let nextFingerBiteAt = 180.0;
     let lookTargetX = 0;
     let lookTargetY = 0;
     let nextLookAt = 2.5;
@@ -220,18 +220,18 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
       }
       winkAmount = Math.max(0, winkAmount - 0.08);
 
-      // Keep relaxed poses (0 & 3) as main continuous idle; trigger cute finger-bite (2) only occasionally for ~3.5s
+      // Keep relaxed poses (0 & 3) continuous; trigger cute finger-bite (2) ~once every 3 minutes (180s) for 6s
       if (elapsed > nextPoseAt) {
-        poseCycle += 1;
         if (idlePose === 2) {
-          idlePose = poseCycle % 2 === 0 ? 0 : 3;
+          idlePose = Math.random() < 0.5 ? 0 : 3;
           nextPoseAt = elapsed + 8.0 + Math.random() * 4.0;
-        } else if (poseCycle % 4 === 0) {
+        } else if (elapsed >= nextFingerBiteAt) {
           idlePose = 2;
-          nextPoseAt = elapsed + 3.5;
+          nextPoseAt = elapsed + 6.0;
+          nextFingerBiteAt = elapsed + 180.0;
         } else {
           idlePose = idlePose === 0 ? 3 : 0;
-          nextPoseAt = elapsed + 7.5 + Math.random() * 4.0;
+          nextPoseAt = elapsed + 8.0 + Math.random() * 4.0;
         }
       }
       if (elapsed > nextLookAt) {
