@@ -118,8 +118,9 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
     fbBand.position.y = 0.04;
     fbHead.add(fbBand);
 
-    const hudRing = new THREE.Mesh(new THREE.TorusGeometry(1.12, 0.012, 12, 64), glowMat);
-    hudRing.position.set(0, 1.32, -0.7);
+    const hudRing = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.008, 12, 64), glowMat);
+    hudRing.position.set(0, 1.32, -0.65);
+    hudRing.visible = false;
     scene.add(hudRing);
 
     // Try loading VRM model with automatic retries (for 18MB download over tunnel)
@@ -158,6 +159,7 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
             camera.position.set(0, headPos.y + 0.02, 1.35);
             camera.lookAt(0, headPos.y - 0.08, 0);
             hudRing.position.set(0, headPos.y - 0.08, -0.65);
+            hudRing.visible = true;
           }
 
           scene.remove(fallbackGroup);
@@ -167,10 +169,11 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
           setVrmStatus("loaded");
         },
         undefined,
-        () => {
+        (err) => {
+          console.error("VRM load error (attempt " + attempt + "):", err);
           if (disposed) return;
-          if (attempt < 3) {
-            window.setTimeout(() => loadVrmWithRetry(attempt + 1), 2000);
+          if (attempt < 5) {
+            window.setTimeout(() => loadVrmWithRetry(attempt + 1), 1500);
           } else {
             fallbackGroup.visible = true;
             setVrmStatus("error");
@@ -407,7 +410,7 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
         }}
       />
 
-      {!vrmLoaded && (
+      {!vrmLoaded && showSubtitle && (
         <div style={{ fontSize: "12px", color: "#9aa0c2", marginTop: "2px" }}>
           {vrmStatus === "loading"
             ? "Loading Zuzuki 3D Model..."
