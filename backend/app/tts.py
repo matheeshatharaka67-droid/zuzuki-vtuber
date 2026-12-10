@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import datetime
 import io
 import logging
 import re
@@ -31,6 +32,30 @@ GEMINI_TTS_MODELS = [
 ]
 
 _exhausted_until: dict[tuple[int, str], float] = {}
+_usage_day: str = datetime.date.today().isoformat()
+_gemini_tts_used_today: int = 0
+
+
+def _reset_daily_if_needed() -> None:
+    global _usage_day, _gemini_tts_used_today
+    today = datetime.date.today().isoformat()
+    if today != _usage_day:
+        _usage_day = today
+        _gemini_tts_used_today = 0
+        _exhausted_until.clear()
+
+
+def get_tts_quota_status() -> dict:
+    _reset_daily_if_needed()
+    limit = len(_tts_clients) * len(GEMINI_TTS_MODELS) * 10
+    remaining = max(0, limit - _gemini_tts_used_today)
+    return {
+        "used": _gemini_tts_used_today,
+        "limit": limit,
+        "remaining": remaining,
+        "keys_count": len(_tts_clients),
+        "provider": settings.TTS_PROVIDER,
+    }
 
 # Lazy-loaded Offline Piper Sinhala Neural TTS (intellisr/sinhala-tts-piper-v1)
 _piper_lock = threading.Lock()
@@ -88,6 +113,8 @@ def _gtts_sync(text: str) -> bytes:
 
 async def synthesize_speech_base64(text: str) -> tuple[str, str]:
     """Convert Sinhala text into audio using Piper Neural TTS (or Gemini TTS) with gTTS fallback."""
+    global _gemini_tts_used_today
+    _reset_daily_if_needed()
     tts_text = _clean_text_for_tts(text) or text
     now = time.monotonic()
 
@@ -117,6 +144,7 @@ async def synthesize_speech_base64(text: str) -> tuple[str, str]:
                     )
                     part = response.candidates[0].content.parts[0].inline_data
                     if part and part.data:
+                        _gemini_tts_used_today += 1
                         mime = part.mime_type or "audio/wav"
                         audio_bytes = part.data
                         if "l16" in mime.lower() or "pcm" in mime.lower() or audio_bytes[:4] != b"RIFF":

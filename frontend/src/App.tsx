@@ -12,6 +12,7 @@ interface SpeakPayload {
   text: string;
   audio_base64: string;
   audio_mime_type?: string;
+  tts_quota?: { used: number; limit: number; remaining: number };
 }
 
 const API_BASE = import.meta.env.VITE_API_URL || window.location.origin;
@@ -39,6 +40,7 @@ export default function App() {
   const [ytVideoId, setYtVideoId] = useState("");
   const [apiKeysInput, setApiKeysInput] = useState("");
   const [tunnelBaseUrl, setTunnelBaseUrl] = useState<string>("");
+  const [ttsQuota, setTtsQuota] = useState<{ used: number; limit: number; remaining: number } | null>(null);
   const [statusNote, setStatusNote] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -78,6 +80,12 @@ export default function App() {
       .then((r) => r.json())
       .then((d) => {
         if (d?.url) setTunnelBaseUrl(d.url);
+      })
+      .catch(() => {});
+    fetch(`${API_BASE}/health`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.tts_quota) setTtsQuota(d.tts_quota);
       })
       .catch(() => {});
   }, [isOverlay]);
@@ -189,6 +197,7 @@ export default function App() {
       ws.onmessage = (ev) => {
         try {
           const data: SpeakPayload = JSON.parse(ev.data);
+          if (data.tts_quota) setTtsQuota(data.tts_quota);
           if (data.type === "speak") {
             queueRef.current.push(data);
             playNextInQueue();
@@ -318,7 +327,22 @@ export default function App() {
       <div style={{ background: "var(--card-bg)", border: "1px solid var(--border)", borderRadius: "20px", padding: "20px", height: "500px", overflow: "hidden", display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
           <h2 style={{ margin: 0, fontSize: "18px" }}>Zuzuki 3D Live Preview</h2>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+            {ttsQuota && (
+              <span
+                title="Remaining Gemini Aoede voice replies today"
+                style={{
+                  fontSize: "12px",
+                  padding: "4px 10px",
+                  borderRadius: "999px",
+                  background: ttsQuota.remaining > 10 ? "rgba(168,85,247,0.22)" : "rgba(239,68,68,0.22)",
+                  color: ttsQuota.remaining > 10 ? "#d8b4fe" : "#fca5a5",
+                  fontWeight: 600,
+                }}
+              >
+                🎙️ {ttsQuota.remaining}/{ttsQuota.limit}
+              </span>
+            )}
             <button
               onClick={unlockAudio}
               style={{

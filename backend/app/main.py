@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from app.ai_brain import ai_brain
 from app.chat_listener import yt_chat_manager
 from app.config import settings
-from app.tts import reload_tts_clients, synthesize_speech_base64
+from app.tts import get_tts_quota_status, reload_tts_clients, synthesize_speech_base64
 
 app = FastAPI(title="Sinhala 2D AI VTuber Backend", version="0.1.0")
 
@@ -99,6 +99,7 @@ async def process_and_broadcast(
         "text": reply["text"],
         "audio_base64": audio_base64,
         "audio_mime_type": audio_mime_type,
+        "tts_quota": get_tts_quota_status(),
     }
     await manager.broadcast(channel, payload)
     return {**payload, "replied": True}
@@ -111,6 +112,7 @@ async def health() -> dict:
         "ai_name": settings.AI_NAME,
         "tts_voice": settings.TTS_VOICE,
         "gemini_configured": bool(settings.GEMINI_API_KEY),
+        "tts_quota": get_tts_quota_status(),
     }
 
 
