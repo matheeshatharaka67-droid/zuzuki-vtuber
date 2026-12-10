@@ -188,6 +188,13 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
     const clock = new THREE.Clock();
     let nextBlink = 2.0;
     let blinkAmount = 0;
+    let nextWink = 9.0;
+    let winkAmount = 0;
+    let idlePose = 0;
+    let nextPoseAt = 5.5;
+    let lookTargetX = 0;
+    let lookTargetY = 0;
+    let nextLookAt = 2.5;
 
     const animate = () => {
       const delta = clock.getDelta();
@@ -199,17 +206,36 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
       glowMat.emissive.lerp(new THREE.Color(targetHex), 0.08);
       rimLight.color.lerp(new THREE.Color(targetHex), 0.08);
 
-      // Blink timing
+      // Blink & occasional cute wink timing
       if (elapsed > nextBlink) {
         blinkAmount = 1;
         nextBlink = elapsed + 2.2 + Math.random() * 2.8;
       }
       blinkAmount = Math.max(0, blinkAmount - 0.14);
 
+      if (elapsed > nextWink) {
+        winkAmount = 1;
+        nextWink = elapsed + 10 + Math.random() * 8;
+      }
+      winkAmount = Math.max(0, winkAmount - 0.08);
+
+      // Cycle natural idle poses & eye glances when not speaking
+      if (elapsed > nextPoseAt) {
+        idlePose = (idlePose + 1 + Math.floor(Math.random() * 2)) % 5;
+        nextPoseAt = elapsed + 4.5 + Math.random() * 3.5;
+      }
+      if (elapsed > nextLookAt) {
+        lookTargetX = (Math.random() - 0.5) * 0.22;
+        lookTargetY = (Math.random() - 0.4) * 0.1;
+        nextLookAt = elapsed + 2.0 + Math.random() * 2.5;
+      }
+
       if (activeVrm) {
         const head = activeVrm.humanoid?.getNormalizedBoneNode("head");
         const neck = activeVrm.humanoid?.getNormalizedBoneNode("neck");
+        const chest = activeVrm.humanoid?.getNormalizedBoneNode("chest");
         const spine = activeVrm.humanoid?.getNormalizedBoneNode("spine");
+        const hips = activeVrm.humanoid?.getNormalizedBoneNode("hips");
         const lUpper = activeVrm.humanoid?.getNormalizedBoneNode("leftUpperArm");
         const rUpper = activeVrm.humanoid?.getNormalizedBoneNode("rightUpperArm");
         const lLower = activeVrm.humanoid?.getNormalizedBoneNode("leftLowerArm");
@@ -217,53 +243,131 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
         const lHand = activeVrm.humanoid?.getNormalizedBoneNode("leftHand");
         const rHand = activeVrm.humanoid?.getNormalizedBoneNode("rightHand");
 
+        // Subtle breathing & feminine weight shift
+        const breath = Math.sin(elapsed * 2.1);
+        if (hips) {
+          hips.rotation.z += ((idlePose === 3 ? 0.04 : Math.sin(elapsed * 0.55) * 0.025) - hips.rotation.z) * 0.06;
+        }
+        if (chest) {
+          chest.rotation.x += ((breath * 0.02 + (emo === "angry" && speaking ? 0.05 : 0)) - chest.rotation.x) * 0.08;
+        }
         if (spine) {
-          spine.rotation.x = Math.sin(elapsed * 1.6) * 0.02;
-          spine.rotation.y = Math.sin(elapsed * 0.6) * (speaking ? 0.06 : 0.03);
+          const targetSpineY = speaking
+            ? Math.sin(elapsed * 0.9) * 0.07
+            : idlePose === 2
+            ? lookTargetX * 0.35
+            : Math.sin(elapsed * 0.55) * 0.025;
+          spine.rotation.x += ((breath * 0.015) - spine.rotation.x) * 0.08;
+          spine.rotation.y += (targetSpineY - spine.rotation.y) * 0.06;
         }
         if (neck) {
-          neck.rotation.y = Math.sin(elapsed * 0.85) * (speaking ? 0.12 : 0.06);
+          const targetNeckY = speaking
+            ? Math.sin(elapsed * 1.3) * 0.1
+            : lookTargetX * 0.55;
+          neck.rotation.y += (targetNeckY - neck.rotation.y) * 0.06;
         }
         if (head) {
-          head.rotation.x = speaking
-            ? Math.sin(elapsed * 4.8) * (0.03 + mOpen * 0.05)
-            : Math.sin(elapsed * 1.1) * 0.025;
-          head.rotation.z =
+          const targetHeadX = speaking
+            ? Math.sin(elapsed * (emo === "angry" ? 7.0 : 4.8)) * (0.035 + mOpen * 0.05)
+            : lookTargetY + breath * 0.018;
+          const targetHeadZ =
             emo === "thinking"
-              ? 0.12
-              : Math.sin(elapsed * 0.7) * 0.03 + (speaking ? Math.cos(elapsed * 2.4) * 0.03 : 0);
+              ? 0.14
+              : emo === "angry"
+              ? -0.06
+              : speaking
+              ? Math.cos(elapsed * 2.4) * 0.045
+              : idlePose === 1
+              ? 0.11
+              : idlePose === 2
+              ? -0.09
+              : Math.sin(elapsed * 0.7) * 0.03;
+          head.rotation.x += (targetHeadX - head.rotation.x) * 0.1;
+          head.rotation.z += (targetHeadZ - head.rotation.z) * 0.07;
         }
 
-        // Expressive Arm & Hand Gestures (smoothly lerped)
-        const gestureAmp = speaking ? 0.18 + mOpen * 0.25 : 0.03;
-        const excitedBoost = emo === "excited" || emo === "surprised" ? 1.35 : 1.0;
+        // Expressive Arm & Hand Gestures (idle poses + emotion speaking gestures)
+        const gestureAmp = speaking ? 0.18 + mOpen * 0.25 : 0.025;
+        const excitedBoost = emo === "excited" || emo === "surprised" || emo === "angry" ? 1.35 : 1.0;
 
-        const targetLUpperZ =
-          -1.2 + Math.sin(elapsed * 2.1) * gestureAmp * excitedBoost * 0.45 + (speaking ? 0.12 : 0);
-        const targetRUpperZ =
-          1.2 - Math.cos(elapsed * 1.9) * gestureAmp * excitedBoost * 0.45 - (speaking ? 0.12 : 0);
-        const targetLUpperX = speaking
-          ? -0.22 - Math.abs(Math.sin(elapsed * 2.6)) * gestureAmp * excitedBoost * 0.55
-          : -0.04;
-        const targetRUpperX =
-          emo === "thinking"
-            ? -0.45
-            : speaking
-            ? -0.22 - Math.abs(Math.cos(elapsed * 2.3)) * gestureAmp * excitedBoost * 0.55
-            : -0.04;
+        let targetLUpperZ = -1.2 + Math.sin(elapsed * 1.9) * 0.02;
+        let targetRUpperZ = 1.2 - Math.cos(elapsed * 1.7) * 0.02;
+        let targetLUpperX = -0.05;
+        let targetRUpperX = -0.05;
+        let targetLLowerZ = 0.16;
+        let targetRLowerZ = -0.16;
+        let targetLLowerY = -0.22;
+        let targetRLowerY = 0.22;
+        let targetLHandZ = Math.sin(elapsed * 1.6) * 0.05;
+        let targetRHandZ = Math.cos(elapsed * 1.6) * 0.05;
 
-        const targetLLowerZ = speaking ? 0.42 + Math.sin(elapsed * 3.1) * 0.18 : 0.12;
-        const targetRLowerZ =
-          emo === "thinking"
-            ? -0.85
-            : speaking
-            ? -0.42 - Math.cos(elapsed * 2.8) * 0.18
-            : -0.12;
+        if (speaking) {
+          if (emo === "thinking") {
+            targetRUpperX = -0.48;
+            targetRLowerZ = -0.92;
+            targetRUpperZ = 1.05;
+            targetLUpperZ = -1.18;
+            targetLLowerZ = 0.28;
+          } else if (emo === "angry") {
+            targetLUpperZ = -1.02 + Math.sin(elapsed * 5.2) * 0.12;
+            targetRUpperZ = 1.02 - Math.cos(elapsed * 5.2) * 0.12;
+            targetLUpperX = -0.34 - Math.abs(Math.sin(elapsed * 4.5)) * 0.18;
+            targetRUpperX = -0.34 - Math.abs(Math.cos(elapsed * 4.5)) * 0.18;
+            targetLLowerZ = 0.68 + Math.sin(elapsed * 5.5) * 0.16;
+            targetRLowerZ = -0.68 - Math.cos(elapsed * 5.5) * 0.16;
+            targetLHandZ = Math.sin(elapsed * 7.0) * 0.22;
+            targetRHandZ = Math.cos(elapsed * 7.0) * 0.22;
+          } else {
+            targetLUpperZ = -1.14 + Math.sin(elapsed * 2.1) * gestureAmp * excitedBoost * 0.45 + 0.1;
+            targetRUpperZ = 1.14 - Math.cos(elapsed * 1.9) * gestureAmp * excitedBoost * 0.45 - 0.1;
+            targetLUpperX = -0.22 - Math.abs(Math.sin(elapsed * 2.6)) * gestureAmp * excitedBoost * 0.55;
+            targetRUpperX = -0.22 - Math.abs(Math.cos(elapsed * 2.3)) * gestureAmp * excitedBoost * 0.55;
+            targetLLowerZ = 0.45 + Math.sin(elapsed * 3.1) * 0.18;
+            targetRLowerZ = -0.45 - Math.cos(elapsed * 2.8) * 0.18;
+            targetLLowerY = -0.38;
+            targetRLowerY = 0.38;
+            targetLHandZ = Math.sin(elapsed * 4.2) * 0.16;
+            targetRHandZ = Math.cos(elapsed * 3.9) * 0.16;
+          }
+        } else {
+          // 5 distinct natural feminine idle poses
+          if (idlePose === 1) {
+            // Cute wave / hand near shoulder-cheek
+            targetRUpperZ = 0.95;
+            targetRUpperX = -0.42;
+            targetRLowerZ = -0.95;
+            targetRLowerY = 0.45;
+            targetRHandZ = Math.sin(elapsed * 4.0) * 0.18;
+          } else if (idlePose === 2) {
+            // Curious / thoughtful slight chin rest
+            targetLUpperZ = -1.12;
+            targetLUpperX = -0.26;
+            targetLLowerZ = 0.65;
+            targetLLowerY = -0.45;
+          } else if (idlePose === 3) {
+            // Confident hands-on-hips / sassy pose
+            targetLUpperZ = -0.96;
+            targetRUpperZ = 0.96;
+            targetLUpperX = -0.12;
+            targetRUpperX = -0.12;
+            targetLLowerZ = 0.78;
+            targetRLowerZ = -0.78;
+            targetLLowerY = -0.55;
+            targetRLowerY = 0.55;
+          } else if (idlePose === 4) {
+            // Hands clasped / gentle front gesture
+            targetLUpperZ = -1.1;
+            targetRUpperZ = 1.1;
+            targetLUpperX = -0.22;
+            targetRUpperX = -0.22;
+            targetLLowerZ = 0.52;
+            targetRLowerZ = -0.52;
+            targetLLowerY = -0.48;
+            targetRLowerY = 0.48;
+          }
+        }
 
-        const targetLHandZ = speaking ? Math.sin(elapsed * 4.2) * 0.16 : 0;
-        const targetRHandZ = speaking ? Math.cos(elapsed * 3.9) * 0.16 : 0;
-
-        const lerpRate = 0.1;
+        const lerpRate = speaking ? 0.12 : 0.055;
         if (lUpper) {
           lUpper.rotation.z += (targetLUpperZ - lUpper.rotation.z) * lerpRate;
           lUpper.rotation.x += (targetLUpperX - lUpper.rotation.x) * lerpRate;
@@ -274,11 +378,11 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
         }
         if (lLower) {
           lLower.rotation.z += (targetLLowerZ - lLower.rotation.z) * lerpRate;
-          lLower.rotation.y += ((speaking ? -0.35 : -0.18) - lLower.rotation.y) * lerpRate;
+          lLower.rotation.y += (targetLLowerY - lLower.rotation.y) * lerpRate;
         }
         if (rLower) {
           rLower.rotation.z += (targetRLowerZ - rLower.rotation.z) * lerpRate;
-          rLower.rotation.y += ((speaking ? 0.35 : 0.18) - rLower.rotation.y) * lerpRate;
+          rLower.rotation.y += (targetRLowerY - rLower.rotation.y) * lerpRate;
         }
         if (lHand) {
           lHand.rotation.z += (targetLHandZ - lHand.rotation.z) * lerpRate;
@@ -289,11 +393,30 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
 
         const em = activeVrm.expressionManager;
         if (em) {
-          em.setValue("blink", blinkAmount);
+          if (winkAmount > 0.05 && !speaking) {
+            em.setValue("blinkLeft", winkAmount);
+            em.setValue("blinkRight", 0);
+            em.setValue("blink", 0);
+          } else {
+            em.setValue("blinkLeft", 0);
+            em.setValue("blinkRight", 0);
+            em.setValue("blink", blinkAmount);
+          }
           const mouthVal = speaking ? Math.min(1, mOpen * 1.1) : 0;
           em.setValue("aa", mouthVal);
           em.setValue("ou", speaking ? Math.max(0, Math.sin(elapsed * 9) * mouthVal * 0.25) : 0);
-          em.setValue("happy", (emo === "happy" || emo === "excited") ? (speaking ? 0.2 : 0.45) : 0);
+          em.setValue(
+            "happy",
+            emo === "angry"
+              ? 0
+              : emo === "happy" || emo === "excited"
+              ? speaking
+                ? 0.22
+                : idlePose === 1 || winkAmount > 0.05
+                ? 0.65
+                : 0.42
+              : 0
+          );
           em.setValue("surprised", emo === "surprised" && !speaking ? 0.6 : 0);
           em.setValue("angry", emo === "angry" ? 0.9 : 0);
         }
