@@ -190,8 +190,9 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
     let blinkAmount = 0;
     let nextWink = 9.0;
     let winkAmount = 0;
-    let idlePose = 2;
-    let nextPoseAt = 6.0;
+    let idlePose = 0;
+    let nextPoseAt = 7.0;
+    let poseCycle = 0;
     let lookTargetX = 0;
     let lookTargetY = 0;
     let nextLookAt = 2.5;
@@ -219,12 +220,19 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
       }
       winkAmount = Math.max(0, winkAmount - 0.08);
 
-      // Cycle natural idle poses sequentially (2 -> 3 -> 0) & eye glances when not speaking
+      // Keep relaxed poses (0 & 3) as main continuous idle; trigger cute finger-bite (2) only occasionally for ~3.5s
       if (elapsed > nextPoseAt) {
-        const order = [2, 3, 0];
-        const idx = order.indexOf(idlePose);
-        idlePose = order[(idx + 1) % order.length];
-        nextPoseAt = elapsed + 5.5;
+        poseCycle += 1;
+        if (idlePose === 2) {
+          idlePose = poseCycle % 2 === 0 ? 0 : 3;
+          nextPoseAt = elapsed + 8.0 + Math.random() * 4.0;
+        } else if (poseCycle % 4 === 0) {
+          idlePose = 2;
+          nextPoseAt = elapsed + 3.5;
+        } else {
+          idlePose = idlePose === 0 ? 3 : 0;
+          nextPoseAt = elapsed + 7.5 + Math.random() * 4.0;
+        }
       }
       if (elapsed > nextLookAt) {
         lookTargetX = (Math.random() - 0.5) * 0.22;
