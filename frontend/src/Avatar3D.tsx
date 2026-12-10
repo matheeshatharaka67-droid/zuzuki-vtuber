@@ -221,7 +221,7 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
 
       // Cycle natural idle poses & eye glances when not speaking
       if (elapsed > nextPoseAt) {
-        idlePose = (idlePose + 1 + Math.floor(Math.random() * 2)) % 5;
+        idlePose = (idlePose + 1 + Math.floor(Math.random() * 2)) % 4;
         nextPoseAt = elapsed + 4.5 + Math.random() * 3.5;
       }
       if (elapsed > nextLookAt) {
@@ -246,7 +246,7 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
         // Subtle breathing & feminine weight shift
         const breath = Math.sin(elapsed * 2.1);
         if (hips) {
-          hips.rotation.z += ((idlePose === 3 ? 0.04 : Math.sin(elapsed * 0.55) * 0.025) - hips.rotation.z) * 0.06;
+          hips.rotation.z += ((Math.sin(elapsed * 0.55) * 0.025) - hips.rotation.z) * 0.06;
         }
         if (chest) {
           chest.rotation.x += ((breath * 0.02 + (emo === "angry" && speaking ? 0.05 : 0)) - chest.rotation.x) * 0.08;
@@ -345,16 +345,6 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
             targetLLowerZ = 0.65;
             targetLLowerY = -0.45;
           } else if (idlePose === 3) {
-            // Confident hands-on-hips / sassy pose
-            targetLUpperZ = -0.96;
-            targetRUpperZ = 0.96;
-            targetLUpperX = -0.12;
-            targetRUpperX = -0.12;
-            targetLLowerZ = 0.78;
-            targetRLowerZ = -0.78;
-            targetLLowerY = -0.55;
-            targetRLowerY = 0.55;
-          } else if (idlePose === 4) {
             // Hands clasped / gentle front gesture
             targetLUpperZ = -1.1;
             targetRUpperZ = 1.1;
