@@ -2,11 +2,14 @@ import asyncio
 import base64
 import datetime
 import io
+import json
 import logging
+import os
 import re
 import threading
 import time
 import wave
+from pathlib import Path
 from google import genai
 from google.genai import types
 from gtts import gTTS
@@ -32,8 +35,33 @@ GEMINI_TTS_MODELS = [
 ]
 
 _exhausted_until: dict[tuple[int, str], float] = {}
-_usage_day: str = datetime.date.today().isoformat()
-_gemini_tts_used_today: int = 0
+_USAGE_FILE = Path(os.getenv("ZUZUKI_ENV_FILE", Path(__file__).resolve().parent.parent / ".env")).parent / "tts_usage.json"
+
+
+def _load_usage() -> tuple[str, int]:
+    today = datetime.date.today().isoformat()
+    try:
+        if _USAGE_FILE.exists():
+            data = json.loads(_USAGE_FILE.read_text(encoding="utf-8"))
+            if data.get("day") == today:
+                return today, max(0, int(data.get("used", 0)))
+    except Exception:
+        pass
+    return today, 0
+
+
+def _save_usage() -> None:
+    try:
+        _USAGE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        _USAGE_FILE.write_text(
+            json.dumps({"day": _usage_day, "used": _gemini_tts_used_today}),
+            encoding="utf-8",
+        )
+    except Exception as exc:
+        logger.warning("Could not save TTS usage: %s", exc)
+
+
+_usage_day, _gemini_tts_used_today = _load_usage()
 
 
 def _reset_daily_if_needed() -> None:
@@ -43,6 +71,7 @@ def _reset_daily_if_needed() -> None:
         _usage_day = today
         _gemini_tts_used_today = 0
         _exhausted_until.clear()
+        _save_usage()
 
 
 def get_tts_quota_status() -> dict:
@@ -148,6 +177,7 @@ async def synthesize_speech_base64(text: str) -> tuple[str, str]:
                     part = response.candidates[0].content.parts[0].inline_data
                     if part and part.data:
                         _gemini_tts_used_today += 1
+                        _save_usage()
                         mime = part.mime_type or "audio/wav"
                         audio_bytes = part.data
                         if "l16" in mime.lower() or "pcm" in mime.lower() or audio_bytes[:4] != b"RIFF":
