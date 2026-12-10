@@ -190,8 +190,8 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
     let blinkAmount = 0;
     let nextWink = 9.0;
     let winkAmount = 0;
-    let idlePose = 0;
-    let nextPoseAt = 8.0;
+    let idlePose = 1;
+    let nextPoseAt = 7.0;
     let nextFingerBiteAt = 180.0;
     let lookTargetX = 0;
     let lookTargetY = 0;
@@ -353,17 +353,17 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
         } else {
           // Natural feminine idle poses
           if (idlePose === 1) {
-            // Natural hands-on-hips / waist pose
-            targetLUpperZ = -1.04;
-            targetRUpperZ = 1.04;
-            targetLUpperY = -0.18;
-            targetRUpperY = 0.18;
-            targetLUpperX = -0.06;
-            targetRUpperX = -0.06;
-            targetLLowerY = -1.15;
-            targetRLowerY = 1.15;
-            targetLLowerZ = 0.25;
-            targetRLowerZ = -0.25;
+            // Natural hands-on-hips / waist pose (elbows slightly back, hands resting on waist)
+            targetLUpperZ = -0.92;
+            targetRUpperZ = 0.92;
+            targetLUpperY = 0.22;
+            targetRUpperY = -0.22;
+            targetLUpperX = 0;
+            targetRUpperX = 0;
+            targetLLowerY = -1.35;
+            targetRLowerY = 1.35;
+            targetLLowerZ = 0;
+            targetRLowerZ = 0;
           } else if (idlePose === 2) {
             // Cute index fingertip gently bitten inside smiling lips (elbow tucked close to body)
             targetRUpperZ = 0.88;
