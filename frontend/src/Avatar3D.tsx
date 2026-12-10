@@ -48,6 +48,7 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
   const stateRef = useRef({ mouthOpen, emotion, isSpeaking });
   const [vrmLoaded, setVrmLoaded] = useState(false);
   const [vrmStatus, setVrmStatus] = useState<"loading" | "loaded" | "error">("loading");
+  const [loadPct, setLoadPct] = useState<number>(0);
 
   useEffect(() => {
     stateRef.current = { mouthOpen, emotion, isSpeaking };
@@ -163,7 +164,10 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
           setVrmLoaded(true);
           setVrmStatus("loaded");
         },
-        undefined,
+        (progress) => {
+          if (disposed || !progress.total) return;
+          setLoadPct(Math.min(99, Math.round((progress.loaded / progress.total) * 100)));
+        },
         (err) => {
           console.error("VRM load error (attempt " + attempt + "):", err);
           if (disposed) return;
@@ -404,11 +408,27 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
         }}
       />
 
-      {!vrmLoaded && showSubtitle && (
-        <div style={{ fontSize: "12px", color: "#9aa0c2", marginTop: "2px" }}>
+      {!vrmLoaded && (
+        <div
+          style={{
+            position: "absolute",
+            bottom: "10px",
+            left: "50%",
+            transform: "translateX(-50%)",
+            fontSize: "12px",
+            color: "#e2e8f0",
+            background: "rgba(12, 14, 28, 0.78)",
+            padding: "4px 10px",
+            borderRadius: "999px",
+            pointerEvents: "none",
+            whiteSpace: "nowrap",
+          }}
+        >
           {vrmStatus === "loading"
-            ? "Loading Zuzuki 3D Model..."
-            : "Realistic 3D සඳහා .vrm model එකක් upload කරන්න"}
+            ? `Loading Zuzuki 3D... ${loadPct > 0 ? `${loadPct}%` : ""}`
+            : showSubtitle
+            ? "Realistic 3D සඳහා .vrm model එකක් upload කරන්න"
+            : "3D Model load error"}
         </div>
       )}
     </div>

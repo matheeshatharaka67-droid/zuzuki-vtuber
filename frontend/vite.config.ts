@@ -1,8 +1,46 @@
-import { defineConfig } from "vite";
+import fs from "node:fs";
+import path from "node:path";
+import zlib from "node:zlib";
+import { defineConfig, Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 
+function fastVrmPlugin(): Plugin {
+  let rawBuf: Buffer | null = null;
+  let gzBuf: Buffer | null = null;
+
+  return {
+    name: "fast-vrm-cache",
+    configureServer(server) {
+      server.middlewares.use("/avatar.vrm", (req, res, next) => {
+        if (req.method !== "GET" && req.method !== "HEAD") return next();
+        const filePath = path.resolve(__dirname, "public/avatar.vrm");
+        if (!fs.existsSync(filePath)) return next();
+
+        if (!rawBuf) {
+          rawBuf = fs.readFileSync(filePath);
+          gzBuf = zlib.gzipSync(rawBuf, { level: 6 });
+        }
+
+        const acceptsGzip = String(req.headers["accept-encoding"] || "").includes("gzip");
+        res.setHeader("Content-Type", "model/gltf-binary");
+        res.setHeader("Cache-Control", "public, max-age=604800");
+        res.setHeader("Vary", "Accept-Encoding");
+
+        if (acceptsGzip && gzBuf) {
+          res.setHeader("Content-Encoding", "gzip");
+          res.setHeader("Content-Length", String(gzBuf.length));
+          res.end(req.method === "HEAD" ? undefined : gzBuf);
+        } else {
+          res.setHeader("Content-Length", String(rawBuf.length));
+          res.end(req.method === "HEAD" ? undefined : rawBuf);
+        }
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), fastVrmPlugin()],
   server: {
     host: "0.0.0.0",
     port: 5173,
