@@ -41,7 +41,13 @@ export default function App() {
   const [directText, setDirectText] = useState("");
   const [directEmotion, setDirectEmotion] = useState<Emotion>("happy");
   const [apiKeysInput, setApiKeysInput] = useState("");
-  const [tunnelBaseUrl, setTunnelBaseUrl] = useState<string>("");
+  const [tunnelBaseUrl, setTunnelBaseUrl] = useState<string>(() => {
+    try {
+      return localStorage.getItem("zuzuki_tunnel_url") || "";
+    } catch {
+      return "";
+    }
+  });
   const [ttsQuota, setTtsQuota] = useState<{ used: number; limit: number; remaining: number } | null>(null);
   const [statusNote, setStatusNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -81,7 +87,21 @@ export default function App() {
     fetch(`${API_BASE}/api/tunnel/url`)
       .then((r) => r.json())
       .then((d) => {
-        if (d?.url) setTunnelBaseUrl(d.url);
+        if (d?.url) {
+          setTunnelBaseUrl(d.url);
+          try {
+            localStorage.setItem("zuzuki_tunnel_url", d.url);
+          } catch {
+            // ignore
+          }
+        } else {
+          setTunnelBaseUrl("");
+          try {
+            localStorage.removeItem("zuzuki_tunnel_url");
+          } catch {
+            // ignore
+          }
+        }
       })
       .catch(() => {});
     fetch(`${API_BASE}/health`)
@@ -355,6 +375,11 @@ export default function App() {
       const data = await res.json();
       if (data?.url) {
         setTunnelBaseUrl(data.url);
+        try {
+          localStorage.setItem("zuzuki_tunnel_url", data.url);
+        } catch {
+          // ignore
+        }
         setStatusNote("Public OBS link ready!");
       } else {
         setStatusNote("Tunnel start කරන්න බැරි වුණා.");

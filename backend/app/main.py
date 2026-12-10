@@ -238,9 +238,21 @@ async def start_tunnel() -> dict:
     if not cf_exe.is_file():
         return {"ok": False, "url": None, "error": "cloudflared.exe not found"}
 
-    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    creationflags = (
+        getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        | getattr(subprocess, "DETACHED_PROCESS", 0)
+        | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    )
     subprocess.Popen(
-        [str(cf_exe), "tunnel", "--no-autoupdate", "--url", "http://localhost:5173"],
+        [
+            str(cf_exe),
+            "tunnel",
+            "--no-autoupdate",
+            "--metrics",
+            "127.0.0.1:20241",
+            "--url",
+            "http://localhost:5173",
+        ],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         creationflags=creationflags,
