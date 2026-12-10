@@ -190,8 +190,8 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
     let blinkAmount = 0;
     let nextWink = 9.0;
     let winkAmount = 0;
-    let idlePose = 1;
-    let nextPoseAt = 7.0;
+    let idlePose = 0;
+    let nextPoseAt = 8.0;
     let nextFingerBiteAt = 180.0;
     let lookTargetX = 0;
     let lookTargetY = 0;
@@ -220,7 +220,7 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
       }
       winkAmount = Math.max(0, winkAmount - 0.08);
 
-      // Keep relaxed poses (0, 1, 3) continuous; trigger cute finger-bite (2) ~once every 3 minutes (180s) for 6s
+      // Keep relaxed poses (0 & 3) continuous; trigger cute finger-bite (2) ~once every 3 minutes (180s) for 6s
       if (elapsed > nextPoseAt) {
         if (idlePose === 2) {
           idlePose = 0;
@@ -230,9 +230,7 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
           nextPoseAt = elapsed + 6.0;
           nextFingerBiteAt = elapsed + 180.0;
         } else {
-          const order = [0, 3, 1];
-          const idx = order.indexOf(idlePose);
-          idlePose = order[(idx + 1) % order.length];
+          idlePose = idlePose === 0 ? 3 : 0;
           nextPoseAt = elapsed + 8.0 + Math.random() * 4.0;
         }
       }
@@ -352,19 +350,7 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
           }
         } else {
           // Natural feminine idle poses
-          if (idlePose === 1) {
-            // Natural hands-on-hips / waist pose (hands resting directly on waist)
-            targetLUpperZ = -0.98;
-            targetRUpperZ = 0.98;
-            targetLUpperY = -0.05;
-            targetRUpperY = 0.05;
-            targetLUpperX = -0.35;
-            targetRUpperX = -0.35;
-            targetLLowerY = -2.05;
-            targetRLowerY = 2.05;
-            targetLLowerZ = -0.25;
-            targetRLowerZ = 0.25;
-          } else if (idlePose === 2) {
+          if (idlePose === 2) {
             // Cute index fingertip gently bitten inside smiling lips (elbow tucked close to body)
             targetRUpperZ = 0.88;
             targetRUpperY = 1.28;
