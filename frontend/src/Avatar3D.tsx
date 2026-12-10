@@ -313,12 +313,12 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
 
         if (speaking) {
           if (emo === "thinking") {
-            targetRUpperZ = 0.65;
-            targetRUpperY = 1.05;
+            targetRUpperZ = 0.78;
+            targetRUpperY = 1.18;
             targetRUpperX = -0.22;
-            targetRLowerY = 2.0 + Math.sin(elapsed * 3.8) * 0.08;
-            targetRLowerZ = -0.22;
-            targetRHandZ = -0.55 + Math.sin(elapsed * 3.8) * 0.14;
+            targetRLowerY = 2.15 + Math.sin(elapsed * 3.5) * 0.05;
+            targetRLowerZ = -0.15;
+            targetRHandZ = -0.42 + Math.sin(elapsed * 3.5) * 0.08;
           } else if (emo === "angry") {
             targetLUpperY = -0.35 - Math.abs(Math.sin(elapsed * 4.5)) * 0.18;
             targetRUpperY = 0.35 + Math.abs(Math.cos(elapsed * 4.5)) * 0.18;
@@ -343,13 +343,13 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
             targetRLowerY = 1.25;
             targetRHandZ = Math.sin(elapsed * 4.2) * 0.2;
           } else if (idlePose === 2) {
-            // Cute one-finger-on-cheek / chin pose with gentle tapping sway
-            targetRUpperZ = 0.62;
-            targetRUpperY = 1.05;
-            targetRUpperX = -0.25;
-            targetRLowerY = 2.05 + Math.sin(elapsed * 3.8) * 0.08;
-            targetRLowerZ = -0.25;
-            targetRHandZ = -0.6 + Math.sin(elapsed * 3.8) * 0.14;
+            // Cute one-finger resting softly at mouth/lips with gentle sway
+            targetRUpperZ = 0.78;
+            targetRUpperY = 1.18;
+            targetRUpperX = -0.22;
+            targetRLowerY = 2.15 + Math.sin(elapsed * 3.5) * 0.05;
+            targetRLowerZ = -0.15;
+            targetRHandZ = -0.42 + Math.sin(elapsed * 3.5) * 0.08;
           } else if (idlePose === 3) {
             // Hands gently folded/clasped in front of waist
             targetLUpperZ = -1.26;
@@ -414,7 +414,14 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
           }
           const mouthVal = speaking ? Math.min(1, mOpen * 1.1) : 0;
           em.setValue("aa", mouthVal);
-          em.setValue("ou", speaking ? Math.max(0, Math.sin(elapsed * 9) * mouthVal * 0.25) : 0);
+          em.setValue(
+            "ou",
+            speaking
+              ? Math.max(0, Math.sin(elapsed * 9) * mouthVal * 0.25)
+              : idlePose === 2
+              ? 0.18
+              : 0
+          );
           em.setValue(
             "happy",
             emo === "angry"
