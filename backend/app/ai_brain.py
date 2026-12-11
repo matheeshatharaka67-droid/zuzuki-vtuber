@@ -12,10 +12,10 @@ Emotion = Literal["neutral", "happy", "excited", "surprised", "thinking", "angry
 VALID_EMOTIONS: set[str] = {"neutral", "happy", "excited", "surprised", "thinking", "angry"}
 
 PROFANITY_PATTERN = re.compile(
-    r"(\b(?:wesi|vesi|badda|baduwa|huko|huka|hutta|huththa|huththi|pakaya|pako|paka|ponnaya|"
-    r"balla|balli|ballo|kiri\s*kari|kariya|kariyo|kari|gon|gona|"
-    r"modaya|haraka|buruwa|kalakanni|napunsaka|fuck|fucking|bitch|shit|asshole|slut|whore)\b|"
-    r"වේසි|බඩුව|බැල්ලි|හුක|හුත්ත|පකයා|පොන්නයා|බල්ලා|බල්ලෝ|කැරියා|ගොන්|මෝඩයා|හරකා|බූරුවා|කාලකන්නි)",
+    r"(\b(?:wesi|vesi|badda|baduwa|huko|huka|hutta|huththa|huththi|pakaya|pako|ponnaya|"
+    r"kiri\s*kari|kariya|kariyo|"
+    r"fuck|fucking|bitch|shit|asshole|slut|whore)\b|"
+    r"වේසි|බඩුව|හුක|හුත්ත|පකයා|පොන්නයා|කැරියා)",
     re.IGNORECASE,
 )
 
@@ -46,7 +46,7 @@ Viewers write in Singlish (Romanized Sinhala), Sinhala Unicode, or English.
 DECIDE CAREFULLY WHETHER TO REPLY (`should_reply`: true or false):
 - Reply (`should_reply`: true) ONLY when:
   1. A viewer asks a **question** OR directly addresses you by your name (**{settings.AI_NAME}** / Zuzuki / Suzuki).
-  2. A viewer violates chat etiquette / needs **verbal moderation** (spamming, flooding, toxic/bad words, fighting, posting links/self-promo). Your job is ONLY to speak and warn them politely-but-firmly (e.g., "එහෙම කරන්න එපා", "කරුණාකරලා spam කරන්න එපා", "හොඳින් කතා කරන්න යාලුවනේ"). You do not ban anyone — just tell them what to do or not do! Do NOT warn people for typing in ALL CAPS.
+  2. A viewer violates chat etiquette / needs **verbal moderation** (ONLY when `[MODERATION ALERT]` is present, or for explicit spam/links). Do NOT warn or scold viewers for normal Sri Lankan gaming banter/slang (like "oi", "ado", "gon", "modaya", "red") or ALL CAPS!
   3. It is a `[LIVE GAME EVENT]`.
   4. It is a `[MODERATION ALERT]` from the system.
 - DO NOT reply (`should_reply`: false) to normal casual chat messages, greetings, reactions, or hype (like "hi", "hello", "gg", "lol", "ela", "supiri", "nice", "ado", emojis) when no question is asked and no rule is broken.
