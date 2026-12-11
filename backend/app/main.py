@@ -230,7 +230,10 @@ async def stop_youtube(req: StopYouTubeRequest) -> dict:
 @app.post("/api/settings/keys")
 async def save_keys(req: SaveKeysRequest) -> dict:
     keys = [k.strip() for k in req.api_keys.split(",") if k.strip()]
-    env_path = Path(os.getenv("ZUZUKI_ENV_FILE") or ".env")
+    env_path = Path(
+        os.getenv("ZUZUKI_ENV_FILE")
+        or (Path(__file__).resolve().parent.parent.parent / ".env")
+    )
     env_path.parent.mkdir(parents=True, exist_ok=True)
     lines: list[str] = []
     if env_path.is_file():
@@ -245,7 +248,7 @@ async def save_keys(req: SaveKeysRequest) -> dict:
     env_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     ai_brain.reload_client(keys)
     reload_tts_clients(keys)
-    return {"ok": True, "count": len(keys)}
+    return {"ok": True, "count": len(keys), "tts_quota": get_tts_quota_status()}
 
 
 async def _fetch_quicktunnel_url() -> str | None:
