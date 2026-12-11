@@ -22,6 +22,7 @@ PROFANITY_PATTERN = re.compile(
 
 AUTHOR_NICKNAMES: dict[str, str] = {
     "yoshiyaastreams": "සෙම්බුලා",
+    "shashmikatharuneth": "බිත්තරය",
 }
 
 
