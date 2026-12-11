@@ -131,7 +131,7 @@ class AIBrain:
             self._last_mod_warn[(channel, author)] = now
             return "spam", f"{author} is flooding/spamming the chat rapidly."
 
-        repeat_count = sum(1 for _, _, m in buf if m == norm and len(norm) >= 2)
+        repeat_count = sum(1 for _, _, m in buf if m == norm and len(norm) >= 5)
         if repeat_count >= 3:
             self._last_mod_warn[(channel, author)] = now
             return "spam", f"The message '{message}' is being repeated/spammed in chat."
