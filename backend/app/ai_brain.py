@@ -105,6 +105,10 @@ class AIBrain:
     def reload_client(self, keys: list[str]) -> None:
         self._client = genai.Client(api_key=keys[0]) if keys else None
 
+    def is_new_author(self, channel: str, author: str) -> bool:
+        author_key = author.strip().lstrip("@").lower()
+        return bool(author_key) and author_key not in self._welcomed_authors[channel]
+
     def _detect_moderation_reason(self, channel: str, author: str, message: str) -> tuple[str | None, str | None]:
         """Return (mod_type, reason) where mod_type is 'profanity' | 'spam' | None."""
         now = time.monotonic()

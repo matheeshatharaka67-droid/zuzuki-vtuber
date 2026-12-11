@@ -3,7 +3,7 @@ import logging
 import re
 from typing import Awaitable, Callable
 import pytchat
-from app.ai_brain import is_abusive_message, is_likely_question_or_mention
+from app.ai_brain import ai_brain, is_abusive_message, is_likely_question_or_mention
 
 logger = logging.getLogger(__name__)
 
@@ -71,14 +71,19 @@ class YouTubeChatManager:
                 )
                 while chat.is_alive() and not self._stop_flags.get(channel, False):
                     items = await asyncio.to_thread(lambda: list(chat.get().sync_items()))
-                    # Process at most the latest 2 items in a batch to avoid backlog lag
-                    for item in items[-2:]:
+                    # Process at most the latest 4 items in a batch to avoid backlog lag
+                    for item in items[-4:]:
                         now = asyncio.get_event_loop().time()
                         msg = (item.message or "").strip()
                         if not msg:
                             continue
-                        # Bypass cooldown for abusive messages and likely questions so they are never skipped
-                        if is_abusive_message(msg) or is_likely_question_or_mention(msg) or (now - last_processed >= cooldown_seconds):
+                        # Bypass cooldown for new viewers, abusive messages, and questions so welcomes are never skipped
+                        if (
+                            ai_brain.is_new_author(channel, item.author.name)
+                            or is_abusive_message(msg)
+                            or is_likely_question_or_mention(msg)
+                            or (now - last_processed >= cooldown_seconds)
+                        ):
                             last_processed = now
                             logger.info("[YT %s] %s: %s", channel, item.author.name, msg)
                             asyncio.create_task(on_message(channel, item.author.name, msg))
