@@ -410,7 +410,7 @@ export default function App() {
                   fontWeight: 600,
                 }}
               >
-                🎙️ {ttsQuota.remaining}/{ttsQuota.limit}
+                🎙️ {ttsQuota.remaining} Aoede
               </span>
             )}
             <button
