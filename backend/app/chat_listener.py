@@ -82,6 +82,16 @@ class YouTubeChatManager:
                             last_processed = now
                             logger.info("[YT %s] %s: %s", channel, item.author.name, msg)
                             asyncio.create_task(on_message(channel, item.author.name, msg))
+                    now_idle = asyncio.get_event_loop().time()
+                    if last_processed > 0 and (now_idle - last_processed >= 90.0):
+                        last_processed = now_idle
+                        asyncio.create_task(
+                            on_message(
+                                channel,
+                                "Stream",
+                                "Chat has been quiet for a bit, say a short friendly Sinhala line to engage viewers!",
+                            )
+                        )
                     await asyncio.sleep(0.25)
             except asyncio.CancelledError:
                 raise

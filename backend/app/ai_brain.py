@@ -100,6 +100,7 @@ class AIBrain:
         )
         self._last_mod_warn: dict[tuple[str, str], float] = {}
         self._welcomed_authors: dict[str, set[str]] = defaultdict(set)
+        self._last_reply_at: dict[str, float] = {}
 
     def reload_client(self, keys: list[str]) -> None:
         self._client = genai.Client(api_key=keys[0]) if keys else None
@@ -223,8 +224,10 @@ class AIBrain:
             self._history[channel].append(f"{display_author}: {message} -> {settings.AI_NAME}: {text}")
             return {"should_reply": True, "emotion": "happy", "text": text}
 
-        # Save Free Tier quota: skip Gemini for casual chatter unless new viewer, question/mention, or moderation
-        if not is_event and not mod_type and not is_new_viewer and not is_likely_question_or_mention(message):
+        # Allow replying to 1 casual message every 45s so Zuzuki stays lively without wasting quota
+        now_mono = time.monotonic()
+        casual_due = (now_mono - self._last_reply_at.get(channel, 0.0)) >= 45.0
+        if not is_event and not mod_type and not is_new_viewer and not is_likely_question_or_mention(message) and not casual_due:
             return {"should_reply": False, "emotion": "neutral", "text": ""}
 
         if not self._client:
@@ -288,6 +291,7 @@ class AIBrain:
                 else self._fallback_reply(display_author, message, is_event, mod_type, is_new_viewer)
             )
         if parsed["should_reply"]:
+            self._last_reply_at[channel] = time.monotonic()
             self._history[channel].append(
                 f"{display_author}: {message} -> {settings.AI_NAME}: {parsed['text']}"
             )
