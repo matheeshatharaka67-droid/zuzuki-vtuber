@@ -25,6 +25,10 @@ AUTHOR_NICKNAMES: dict[str, str] = {
     "shashmikatharuneth": "බිත්තරය",
 }
 
+CUSTOM_WELCOMES: dict[str, str] = {
+    "gamingsasiya22": "ආ කෙල්ලෙක් නැති එකා කොහොමද ඔයාට!",
+}
+
 
 def resolve_author_name(author: str) -> str:
     cleaned = author.strip().lstrip("@").lower()
@@ -208,6 +212,11 @@ class AIBrain:
         )
         if not is_event and author_key:
             self._welcomed_authors[channel].add(author_key)
+
+        if is_new_viewer and author_key in CUSTOM_WELCOMES:
+            text = CUSTOM_WELCOMES[author_key]
+            self._history[channel].append(f"{display_author}: {message} -> {settings.AI_NAME}: {text}")
+            return {"should_reply": True, "emotion": "happy", "text": text}
 
         # Save Free Tier quota: skip Gemini for casual chatter unless new viewer, question/mention, or moderation
         if not is_event and not mod_type and not is_new_viewer and not is_likely_question_or_mention(message):
