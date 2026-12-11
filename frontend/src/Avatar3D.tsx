@@ -9,6 +9,7 @@ interface Avatar3DProps {
   mouthOpen: number; // 0.0 to 1.0
   emotion: Emotion;
   isSpeaking: boolean;
+  isSinging?: boolean;
   vrmUrl?: string;
   aiName?: string;
   showSubtitle?: boolean;
@@ -39,6 +40,7 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
   mouthOpen,
   emotion,
   isSpeaking,
+  isSinging = false,
   vrmUrl = "/avatar.vrm",
   aiName = "Zuzuki",
   showSubtitle = true,
@@ -47,14 +49,14 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
   viewerAuthor,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
-  const stateRef = useRef({ mouthOpen, emotion, isSpeaking });
+  const stateRef = useRef({ mouthOpen, emotion, isSpeaking, isSinging });
   const [vrmLoaded, setVrmLoaded] = useState(false);
   const [vrmStatus, setVrmStatus] = useState<"loading" | "loaded" | "error">("loading");
   const [loadPct, setLoadPct] = useState<number>(0);
 
   useEffect(() => {
-    stateRef.current = { mouthOpen, emotion, isSpeaking };
-  }, [mouthOpen, emotion, isSpeaking]);
+    stateRef.current = { mouthOpen, emotion, isSpeaking, isSinging };
+  }, [mouthOpen, emotion, isSpeaking, isSinging]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -200,7 +202,7 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
     const animate = () => {
       const delta = clock.getDelta();
       const elapsed = clock.elapsedTime;
-      const { mouthOpen: mOpen, emotion: emo, isSpeaking: speaking } = stateRef.current;
+      const { mouthOpen: mOpen, emotion: emo, isSpeaking: speaking, isSinging: singing } = stateRef.current;
 
       const targetHex = EMOTION_HEX[emo] || 0x60a5fa;
       glowMat.color.lerp(new THREE.Color(targetHex), 0.08);
@@ -272,22 +274,26 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
           chest.rotation.x += ((breath * 0.02 + (emo === "angry" && speaking ? 0.05 : 0)) - chest.rotation.x) * 0.08;
         }
         if (spine) {
-          const targetSpineY = speaking
+          const targetSpineY = singing
+            ? Math.sin(elapsed * 2.4) * 0.1
+            : speaking
             ? Math.sin(elapsed * 0.9) * 0.07
             : idlePose === 2
             ? lookTargetX * 0.35
             : Math.sin(elapsed * 0.55) * 0.025;
-          spine.rotation.x += ((breath * 0.015) - spine.rotation.x) * 0.08;
+          spine.rotation.x += ((singing ? Math.sin(elapsed * 4.8) * 0.035 : breath * 0.015) - spine.rotation.x) * 0.08;
           spine.rotation.y += (targetSpineY - spine.rotation.y) * 0.06;
         }
         if (neck) {
           const targetNeckY = speaking
-            ? Math.sin(elapsed * 1.3) * 0.1
+            ? Math.sin(elapsed * (singing ? 2.4 : 1.3)) * 0.1
             : lookTargetX * 0.55;
           neck.rotation.y += (targetNeckY - neck.rotation.y) * 0.06;
         }
         if (head) {
-          const targetHeadX = speaking
+          const targetHeadX = singing
+            ? Math.sin(elapsed * 4.8) * 0.05
+            : speaking
             ? Math.sin(elapsed * (emo === "angry" ? 7.0 : 4.8)) * (0.035 + mOpen * 0.05)
             : lookTargetY + breath * 0.018;
           const targetHeadZ =
@@ -295,6 +301,8 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
               ? 0.14
               : emo === "angry"
               ? -0.06
+              : singing
+              ? Math.sin(elapsed * 2.4) * 0.1
               : speaking
               ? Math.cos(elapsed * 2.4) * 0.045
               : idlePose === 1
@@ -325,7 +333,16 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
         let targetRHandY = 0;
 
         if (speaking) {
-          if (emo === "thinking") {
+          if (singing) {
+            targetLUpperZ = -1.16;
+            targetRUpperZ = 1.16;
+            targetLUpperY = -0.32 + Math.sin(elapsed * 4.8) * 0.16;
+            targetRUpperY = 0.32 - Math.sin(elapsed * 4.8) * 0.16;
+            targetLLowerY = -1.05 - Math.sin(elapsed * 4.8) * 0.25;
+            targetRLowerY = 1.05 + Math.sin(elapsed * 4.8) * 0.25;
+            targetLHandZ = Math.sin(elapsed * 4.8) * 0.2;
+            targetRHandZ = Math.cos(elapsed * 4.8) * 0.2;
+          } else if (emo === "thinking") {
             targetRUpperZ = 0.88;
             targetRUpperY = 1.28;
             targetRUpperX = -0.45;

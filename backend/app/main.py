@@ -78,6 +78,17 @@ class DirectSpeakRequest(BaseModel):
     emotion: str = "happy"
 
 
+class SingPlayRequest(BaseModel):
+    channel: str = "demo"
+    title: str = "Song"
+    audio_base64: str
+    audio_mime_type: str = "audio/mpeg"
+
+
+class SingStopRequest(BaseModel):
+    channel: str = "demo"
+
+
 async def process_and_broadcast(
     channel: str,
     author: str,
@@ -170,6 +181,34 @@ async def direct_speak(req: DirectSpeakRequest) -> dict:
     }
     await manager.broadcast(req.channel, payload)
     return {"ok": True, "text": text, "emotion": payload["emotion"]}
+
+
+@app.post("/api/sing/play")
+async def sing_play(req: SingPlayRequest) -> dict:
+    if not req.audio_base64:
+        return {"ok": False, "error": "Empty audio"}
+    title = (req.title or "Song").strip()
+    payload = {
+        "type": "speak",
+        "channel": req.channel,
+        "ai_name": settings.AI_NAME,
+        "author": "",
+        "question": "",
+        "is_event": False,
+        "is_singing": True,
+        "emotion": "excited",
+        "text": f"🎵 {title}",
+        "audio_base64": req.audio_base64,
+        "audio_mime_type": req.audio_mime_type or "audio/mpeg",
+    }
+    await manager.broadcast(req.channel, payload)
+    return {"ok": True, "title": title}
+
+
+@app.post("/api/sing/stop")
+async def sing_stop(req: SingStopRequest) -> dict:
+    await manager.broadcast(req.channel, {"type": "stop_sing", "channel": req.channel})
+    return {"ok": True}
 
 
 @app.post("/api/youtube/start")

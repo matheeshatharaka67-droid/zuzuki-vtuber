@@ -8,6 +8,7 @@ interface SpeakPayload {
   author: string;
   question: string;
   is_event: boolean;
+  is_singing?: boolean;
   emotion: Emotion;
   text: string;
   audio_base64: string;
@@ -29,6 +30,7 @@ export default function App() {
   const [vrmUrl, setVrmUrl] = useState<string>("/avatar.vrm");
   const [mouthOpen, setMouthOpen] = useState(0);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [isSinging, setIsSinging] = useState(false);
   const [emotion, setEmotion] = useState<Emotion>("happy");
   const [subtitle, setSubtitle] = useState<string>("");
   const [viewerQuestion, setViewerQuestion] = useState<string>("");
@@ -40,6 +42,7 @@ export default function App() {
   const [ytVideoId, setYtVideoId] = useState("");
   const [directText, setDirectText] = useState("");
   const [directEmotion, setDirectEmotion] = useState<Emotion>("happy");
+  const [songFile, setSongFile] = useState<File | null>(null);
   const [apiKeysInput, setApiKeysInput] = useState("");
   const [tunnelBaseUrl, setTunnelBaseUrl] = useState<string>(() => {
     try {
@@ -55,6 +58,9 @@ export default function App() {
   const queueRef = useRef<SpeakPayload[]>([]);
   const playingRef = useRef(false);
   const audioCtxRef = useRef<AudioContext | null>(null);
+  const currentAudioRef = useRef<HTMLAudioElement | null>(null);
+  const currentAudioUrlRef = useRef<string | null>(null);
+  const currentRafRef = useRef<number>(0);
 
   const unlockAudio = async () => {
     try {
@@ -122,6 +128,7 @@ export default function App() {
     setViewerQuestion(item.question);
     setViewerAuthor(item.is_event ? "Game Event" : item.author);
     setIsSpeaking(true);
+    setIsSinging(Boolean(item.is_singing));
 
     try {
       if (!item.audio_base64) {
@@ -151,6 +158,8 @@ export default function App() {
       });
       const url = URL.createObjectURL(blob);
       const audio = new Audio(url);
+      currentAudioRef.current = audio;
+      currentAudioUrlRef.current = url;
 
       if (!audioCtxRef.current) {
         audioCtxRef.current = new AudioContext();
@@ -190,6 +199,7 @@ export default function App() {
           const level = rms < 0.025 ? 0 : Math.min(1, (rms - 0.025) * 7.5);
           setMouthOpen(level);
           rafId = requestAnimationFrame(updateMouth);
+          currentRafRef.current = rafId;
         };
         updateMouth();
       } else {
@@ -197,6 +207,7 @@ export default function App() {
         const updateMouth = () => {
           setMouthOpen(0.25 + Math.random() * 0.45);
           rafId = requestAnimationFrame(updateMouth);
+          currentRafRef.current = rafId;
         };
         updateMouth();
       }
@@ -204,8 +215,11 @@ export default function App() {
       audio.onended = () => {
         cancelAnimationFrame(rafId);
         URL.revokeObjectURL(url);
+        currentAudioRef.current = null;
+        currentAudioUrlRef.current = null;
         setMouthOpen(0);
         setIsSpeaking(false);
+        setIsSinging(false);
         playingRef.current = false;
         playNextInQueue();
       };
@@ -213,16 +227,22 @@ export default function App() {
       audio.onerror = () => {
         cancelAnimationFrame(rafId);
         URL.revokeObjectURL(url);
+        currentAudioRef.current = null;
+        currentAudioUrlRef.current = null;
         setMouthOpen(0);
         setIsSpeaking(false);
+        setIsSinging(false);
         playingRef.current = false;
         playNextInQueue();
       };
 
       await audio.play();
     } catch {
+      currentAudioRef.current = null;
+      currentAudioUrlRef.current = null;
       setMouthOpen(0);
       setIsSpeaking(false);
+      setIsSinging(false);
       playingRef.current = false;
       playNextInQueue();
     }
@@ -239,10 +259,25 @@ export default function App() {
       ws.onopen = () => setConnected(true);
       ws.onmessage = (ev) => {
         try {
-          const data: SpeakPayload = JSON.parse(ev.data);
+          const data = JSON.parse(ev.data);
           if (data.tts_quota) setTtsQuota(data.tts_quota);
-          if (data.type === "speak") {
-            queueRef.current.push(data);
+          if (data.type === "stop_sing") {
+            if (currentAudioRef.current) {
+              currentAudioRef.current.pause();
+              currentAudioRef.current = null;
+            }
+            if (currentAudioUrlRef.current) {
+              URL.revokeObjectURL(currentAudioUrlRef.current);
+              currentAudioUrlRef.current = null;
+            }
+            cancelAnimationFrame(currentRafRef.current);
+            setMouthOpen(0);
+            setIsSpeaking(false);
+            setIsSinging(false);
+            playingRef.current = false;
+            playNextInQueue();
+          } else if (data.type === "speak") {
+            queueRef.current.push(data as SpeakPayload);
             playNextInQueue();
           }
         } catch {
@@ -331,6 +366,7 @@ export default function App() {
           mouthOpen={mouthOpen}
           emotion={emotion}
           isSpeaking={isSpeaking}
+          isSinging={isSinging}
           vrmUrl={vrmUrl}
           showSubtitle={false}
         />
@@ -438,6 +474,7 @@ export default function App() {
             mouthOpen={mouthOpen}
             emotion={emotion}
             isSpeaking={isSpeaking}
+            isSinging={isSinging}
             vrmUrl={vrmUrl}
             subtitle={subtitle}
             viewerQuestion={viewerQuestion}
@@ -655,6 +692,67 @@ export default function App() {
               style={{ padding: "8px 14px", borderRadius: "10px", border: "none", background: "var(--accent-2)", color: "#fff", cursor: "pointer", fontWeight: 600 }}
             >
               Save
+            </button>
+          </div>
+        </div>
+
+        <div style={{ background: "var(--card-bg)", border: "1px solid var(--border)", borderRadius: "20px", padding: "16px 20px" }}>
+          <h3 style={{ marginTop: 0, marginBottom: "8px", fontSize: "15px" }}>6. Sing Song (MP3 / WAV සින්දුවක් කියවන්න)</h3>
+          <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+            <input
+              type="file"
+              accept="audio/*"
+              onChange={(e) => setSongFile(e.target.files?.[0] || null)}
+              style={{ flex: 1, fontSize: "12px", color: "#cbd5e1" }}
+            />
+            <button
+              disabled={busy || !songFile}
+              onClick={async () => {
+                if (!songFile) return;
+                setBusy(true);
+                await unlockAudio();
+                try {
+                  const buf = await songFile.arrayBuffer();
+                  const bytes = new Uint8Array(buf);
+                  let bin = "";
+                  for (let i = 0; i < bytes.length; i += 8192) {
+                    bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
+                  }
+                  const b64 = btoa(bin);
+                  const res = await fetch(`${API_BASE}/api/sing/play`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      channel,
+                      title: songFile.name.replace(/\.[^.]+$/, ""),
+                      audio_base64: b64,
+                      audio_mime_type: songFile.type || "audio/mpeg",
+                    }),
+                  });
+                  if (!res.ok) throw new Error();
+                  setStatusNote(`🎵 Singing: ${songFile.name}`);
+                } catch {
+                  setStatusNote("සින්දුව play කරන්න බැරි වුණා.");
+                } finally {
+                  setBusy(false);
+                }
+              }}
+              style={{ padding: "8px 14px", borderRadius: "10px", border: "none", background: "var(--accent)", color: "#fff", cursor: "pointer", fontWeight: 600 }}
+            >
+              🎵 Sing
+            </button>
+            <button
+              onClick={async () => {
+                await fetch(`${API_BASE}/api/sing/stop`, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ channel }),
+                }).catch(() => {});
+                setStatusNote("සින්දුව නැවැත්තුවා.");
+              }}
+              style={{ padding: "8px 12px", borderRadius: "10px", border: "1px solid var(--border)", background: "#ef4444", color: "#fff", cursor: "pointer", fontWeight: 600 }}
+            >
+              ⏹️ Stop
             </button>
           </div>
         </div>
