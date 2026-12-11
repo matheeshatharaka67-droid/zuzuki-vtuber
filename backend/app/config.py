@@ -22,6 +22,7 @@ class Settings:
     TTS_PROVIDER: str = os.getenv("TTS_PROVIDER", "mms")  # "mms" (offline neural) or "gemini"
     TTS_RATE: str = os.getenv("TTS_RATE", "+8%")
     TTS_PITCH: str = os.getenv("TTS_PITCH", "+10Hz")
+    TTS_DAILY_LIMIT: int = int(os.getenv("TTS_DAILY_LIMIT", "0") or "0")
     AI_NAME: str = os.getenv("AI_NAME", "Zuzuki")
 
 

@@ -117,13 +117,15 @@ def _reset_daily_if_needed() -> None:
 def get_tts_quota_status() -> dict:
     _reset_daily_if_needed()
     now_ts = time.time()
-    limit = len(_tts_clients) * len(GEMINI_TTS_MODELS) * 10
-    remaining = sum(
+    raw_limit = len(_tts_clients) * len(GEMINI_TTS_MODELS) * 10
+    limit = settings.TTS_DAILY_LIMIT if settings.TTS_DAILY_LIMIT > 0 else raw_limit
+    slot_remaining = sum(
         max(0, 10 - _slot_used.get(f"{k}:{m}", 0))
         for k in range(len(_tts_clients))
         for m in GEMINI_TTS_MODELS
         if now_ts >= _exhausted_until.get((k, m), 0.0)
     )
+    remaining = min(slot_remaining, max(0, limit - _gemini_tts_used_today))
     return {
         "used": _gemini_tts_used_today,
         "limit": limit,
