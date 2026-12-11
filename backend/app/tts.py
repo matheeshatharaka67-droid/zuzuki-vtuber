@@ -41,8 +41,25 @@ _slot_used: dict[str, int] = {}
 _USAGE_FILE = Path(os.getenv("ZUZUKI_ENV_FILE", Path(__file__).resolve().parent.parent / ".env")).parent / "tts_usage.json"
 
 
+def _google_quota_day() -> str:
+    # Google Gemini Free Tier quotas reset at 00:00 PST (UTC-8 = 1:30 PM Sri Lanka time)
+    pst = datetime.timezone(datetime.timedelta(hours=-8))
+    return datetime.datetime.now(pst).date().isoformat()
+
+
+def _next_google_reset_ts() -> float:
+    pst = datetime.timezone(datetime.timedelta(hours=-8))
+    now_pst = datetime.datetime.now(pst)
+    next_mid = datetime.datetime.combine(
+        now_pst.date() + datetime.timedelta(days=1),
+        datetime.time.min,
+        tzinfo=pst,
+    )
+    return next_mid.timestamp()
+
+
 def _load_usage() -> tuple[str, int]:
-    today = datetime.date.today().isoformat()
+    today = _google_quota_day()
     try:
         if _USAGE_FILE.exists():
             data = json.loads(_USAGE_FILE.read_text(encoding="utf-8"))
@@ -88,7 +105,7 @@ _usage_day, _gemini_tts_used_today = _load_usage()
 
 def _reset_daily_if_needed() -> None:
     global _usage_day, _gemini_tts_used_today
-    today = datetime.date.today().isoformat()
+    today = _google_quota_day()
     if today != _usage_day:
         _usage_day = today
         _gemini_tts_used_today = 0
@@ -219,8 +236,9 @@ async def synthesize_speech_base64(text: str) -> tuple[str, str]:
                     err_str = str(exc) or type(exc).__name__
                     if "429" in err_str or "RESOURCE_EXHAUSTED" in err_str:
                         is_daily = "PerDay" in err_str or "per day" in err_str.lower()
-                        cooldown = 14400.0 if is_daily else 65.0
-                        _exhausted_until[(key_idx, model_name)] = now + cooldown
+                        _exhausted_until[(key_idx, model_name)] = (
+                            _next_google_reset_ts() if is_daily else now + 65.0
+                        )
                         if is_daily:
                             _save_usage()
                     logger.warning("Gemini TTS key#%d %s failed (%s)", key_idx, model_name, err_str)
