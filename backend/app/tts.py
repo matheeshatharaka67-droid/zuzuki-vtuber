@@ -35,6 +35,7 @@ GEMINI_TTS_MODELS = [
 ]
 
 _exhausted_until: dict[tuple[int, str], float] = {}
+_slot_used: dict[str, int] = {}
 _USAGE_FILE = Path(os.getenv("ZUZUKI_ENV_FILE", Path(__file__).resolve().parent.parent / ".env")).parent / "tts_usage.json"
 
 
@@ -44,6 +45,13 @@ def _load_usage() -> tuple[str, int]:
         if _USAGE_FILE.exists():
             data = json.loads(_USAGE_FILE.read_text(encoding="utf-8"))
             if data.get("day") == today:
+                now_ts = time.time()
+                for sk, until_ts in (data.get("exhausted") or {}).items():
+                    if ":" in sk and float(until_ts) > now_ts:
+                        k_str, m_name = sk.split(":", 1)
+                        _exhausted_until[(int(k_str), m_name)] = float(until_ts)
+                for sk, cnt in (data.get("slot_used") or {}).items():
+                    _slot_used[sk] = max(0, int(cnt))
                 return today, max(0, int(data.get("used", 0)))
     except Exception:
         pass
@@ -52,9 +60,21 @@ def _load_usage() -> tuple[str, int]:
 
 def _save_usage() -> None:
     try:
+        now_ts = time.time()
         _USAGE_FILE.parent.mkdir(parents=True, exist_ok=True)
         _USAGE_FILE.write_text(
-            json.dumps({"day": _usage_day, "used": _gemini_tts_used_today}),
+            json.dumps(
+                {
+                    "day": _usage_day,
+                    "used": _gemini_tts_used_today,
+                    "exhausted": {
+                        f"{k}:{m}": ts
+                        for (k, m), ts in _exhausted_until.items()
+                        if ts > now_ts
+                    },
+                    "slot_used": _slot_used,
+                }
+            ),
             encoding="utf-8",
         )
     except Exception as exc:
@@ -71,13 +91,20 @@ def _reset_daily_if_needed() -> None:
         _usage_day = today
         _gemini_tts_used_today = 0
         _exhausted_until.clear()
+        _slot_used.clear()
         _save_usage()
 
 
 def get_tts_quota_status() -> dict:
     _reset_daily_if_needed()
+    now_ts = time.time()
     limit = len(_tts_clients) * len(GEMINI_TTS_MODELS) * 10
-    remaining = max(0, limit - _gemini_tts_used_today)
+    remaining = sum(
+        max(0, 10 - _slot_used.get(f"{k}:{m}", 0))
+        for k in range(len(_tts_clients))
+        for m in GEMINI_TTS_MODELS
+        if now_ts >= _exhausted_until.get((k, m), 0.0)
+    )
     return {
         "used": _gemini_tts_used_today,
         "limit": limit,
@@ -145,7 +172,7 @@ async def synthesize_speech_base64(text: str) -> tuple[str, str]:
     global _gemini_tts_used_today
     _reset_daily_if_needed()
     tts_text = _clean_text_for_tts(text) or text
-    now = time.monotonic()
+    now = time.time()
 
     if settings.TTS_PROVIDER == "gemini":
         for key_idx, client in enumerate(_tts_clients):
@@ -177,6 +204,8 @@ async def synthesize_speech_base64(text: str) -> tuple[str, str]:
                     part = response.candidates[0].content.parts[0].inline_data
                     if part and part.data:
                         _gemini_tts_used_today += 1
+                        sk = f"{key_idx}:{model_name}"
+                        _slot_used[sk] = _slot_used.get(sk, 0) + 1
                         _save_usage()
                         mime = part.mime_type or "audio/wav"
                         audio_bytes = part.data
@@ -187,8 +216,11 @@ async def synthesize_speech_base64(text: str) -> tuple[str, str]:
                 except Exception as exc:
                     err_str = str(exc) or type(exc).__name__
                     if "429" in err_str or "RESOURCE_EXHAUSTED" in err_str:
-                        cooldown = 3600.0 if "PerDay" in err_str or "per day" in err_str.lower() else 65.0
+                        is_daily = "PerDay" in err_str or "per day" in err_str.lower()
+                        cooldown = 14400.0 if is_daily else 65.0
                         _exhausted_until[(key_idx, model_name)] = now + cooldown
+                        if is_daily:
+                            _save_usage()
                     logger.warning("Gemini TTS key#%d %s failed (%s)", key_idx, model_name, err_str)
 
     # Offline Piper Sinhala Neural TTS (100% Free, Unlimited, Fast)
