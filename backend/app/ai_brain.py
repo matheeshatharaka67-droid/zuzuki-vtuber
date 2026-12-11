@@ -25,6 +25,7 @@ AUTHOR_NICKNAMES: dict[str, str] = {
     "yoshiyaavlog": "සෙම්බුලා",
     "shashmikatharuneth": "බිත්තරය",
     "loop14l": "ගොටුකොලයා",
+    "kaushi.quotes": "ආච්චී",
 }
 
 CUSTOM_WELCOMES: dict[str, str] = {
