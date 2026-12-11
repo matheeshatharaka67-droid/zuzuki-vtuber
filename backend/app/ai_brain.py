@@ -20,6 +20,16 @@ PROFANITY_PATTERN = re.compile(
 )
 
 
+AUTHOR_NICKNAMES: dict[str, str] = {
+    "yoshiyaastreams": "සෙම්බුලා",
+}
+
+
+def resolve_author_name(author: str) -> str:
+    cleaned = author.strip().lstrip("@").lower()
+    return AUTHOR_NICKNAMES.get(cleaned, author)
+
+
 def is_abusive_message(message: str) -> bool:
     return bool(PROFANITY_PATTERN.search(message))
 
@@ -187,7 +197,8 @@ class AIBrain:
             else self._detect_moderation_reason(channel, author, message)
         )
 
-        author_key = author.strip().lower()
+        author_key = author.strip().lstrip("@").lower()
+        display_author = resolve_author_name(author)
         is_new_viewer = (
             not is_event
             and not mod_type
@@ -202,7 +213,7 @@ class AIBrain:
             return {"should_reply": False, "emotion": "neutral", "text": ""}
 
         if not self._client:
-            return self._fallback_reply(author, message, is_event, mod_type, is_new_viewer)
+            return self._fallback_reply(display_author, message, is_event, mod_type, is_new_viewer)
 
         history_lines = "\n".join(self._history[channel])
         user_content = (
@@ -211,24 +222,24 @@ class AIBrain:
         if mod_type == "profanity":
             user_content += (
                 f"[MODERATION ALERT - PROFANITY]: {mod_reason}\n"
-                f"Warn {author} firmly in Sinhala not to use bad/abusive words in chat."
+                f"Warn {display_author} firmly in Sinhala not to use bad/abusive words in chat."
             )
         elif mod_reason:
             user_content += (
                 f"[MODERATION ALERT - SPAM]: {mod_reason} "
-                f"Latest message from {author}: {message}\n"
-                f"Tell {author} verbally in Sinhala not to spam."
+                f"Latest message from {display_author}: {message}\n"
+                f"Tell {display_author} verbally in Sinhala not to spam."
             )
         elif is_event:
             user_content += f"[LIVE GAME EVENT]: {message}"
         elif is_new_viewer:
             user_content += (
-                f"[NEW VIEWER WELCOME - {author}]: {message}\n"
-                f"Welcome {author} warmly to the live stream by name in 1 short Sinhala sentence"
+                f"[NEW VIEWER WELCOME - {display_author}]: {message}\n"
+                f"Welcome {display_author} warmly to the live stream by calling them '{display_author}' in 1 short Sinhala sentence"
                 + (" and briefly reply to their message." if is_likely_question_or_mention(message) else "!")
             )
         else:
-            user_content += f"[LIVE CHAT - {author}]: {message}"
+            user_content += f"[LIVE CHAT - {display_author}]: {message}"
 
         try:
             response = await asyncio.wait_for(
@@ -249,21 +260,21 @@ class AIBrain:
                 parsed = {
                     "should_reply": True,
                     "emotion": "happy",
-                    "text": f"{author}, ඔව් කියන්න, මම අහගෙන ඉන්නේ!",
-                } if is_name_mention(message) and not mod_type else self._fallback_reply(author, message, is_event, mod_type, is_new_viewer)
+                    "text": f"{display_author}, ඔව් කියන්න, මම අහගෙන ඉන්නේ!",
+                } if is_name_mention(message) and not mod_type else self._fallback_reply(display_author, message, is_event, mod_type, is_new_viewer)
         except Exception:
             parsed = (
                 {
                     "should_reply": True,
                     "emotion": "happy",
-                    "text": f"{author}, ඔව් කියන්න, මම අහගෙන ඉන්නේ!",
+                    "text": f"{display_author}, ඔව් කියන්න, මම අහගෙන ඉන්නේ!",
                 }
                 if is_name_mention(message) and not mod_type
-                else self._fallback_reply(author, message, is_event, mod_type, is_new_viewer)
+                else self._fallback_reply(display_author, message, is_event, mod_type, is_new_viewer)
             )
         if parsed["should_reply"]:
             self._history[channel].append(
-                f"{author}: {message} -> {settings.AI_NAME}: {parsed['text']}"
+                f"{display_author}: {message} -> {settings.AI_NAME}: {parsed['text']}"
             )
         return parsed
 
