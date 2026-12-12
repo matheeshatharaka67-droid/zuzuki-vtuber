@@ -140,6 +140,7 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
     let glbActionB: THREE.AnimationAction | null = null;
     let glbActiveAction: THREE.AnimationAction | null = null;
     let glbClipDuration = 0;
+    let smoothGlbMouth = 0;
     const glbMorphMeshes: THREE.Mesh[] = [];
     const glbBones: Record<string, THREE.Bone> = {};
     const setGlbMorph = (name: string, val: number) => {
@@ -547,11 +548,12 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
         setGlbMorph("eyeBlinkRight", blinkAmount);
         setGlbMorph("eyesClosed", blinkAmount * 0.7);
 
-        const mouth = speaking ? Math.min(0.75, mOpen * 0.9) : 0;
-        setGlbMorph("mouthOpen", mouth * 0.35);
-        setGlbMorph("jawOpen", mouth);
+        const targetMouth = speaking ? Math.min(0.38, mOpen * 0.45) : 0;
+        smoothGlbMouth += (targetMouth - smoothGlbMouth) * 0.32;
+        setGlbMorph("mouthOpen", 0);
+        setGlbMorph("jawOpen", smoothGlbMouth);
         setGlbMorph("viseme_aa", 0);
-        setGlbMorph("viseme_O", speaking ? Math.max(0, Math.sin(elapsed * 8) * mouth * 0.35) : 0);
+        setGlbMorph("viseme_O", speaking ? Math.max(0, Math.sin(elapsed * 7) * smoothGlbMouth * 0.25) : 0);
 
         const smile = speaking && (emo === "happy" || emo === "excited") ? 0.45 : 0;
         const angry = emo === "angry" ? 0.85 : 0;
