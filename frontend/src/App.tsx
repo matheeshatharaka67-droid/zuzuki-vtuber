@@ -27,7 +27,7 @@ export default function App() {
   const [channel, setChannel] = useState(initialChannel);
   const [connected, setConnected] = useState(false);
   const [audioUnlocked, setAudioUnlocked] = useState(false);
-  const [vrmUrl, setVrmUrl] = useState<string>("/avatar.vrm");
+  const [vrmUrl, setVrmUrl] = useState<string>("/avatar.glb");
   const [mouthOpen, setMouthOpen] = useState(0);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isSinging, setIsSinging] = useState(false);
@@ -87,6 +87,18 @@ export default function App() {
     window.addEventListener("pointerdown", onFirstClick, { once: true });
     return () => window.removeEventListener("pointerdown", onFirstClick);
   }, []);
+
+  useEffect(() => {
+    fetch(`${API_BASE}/api/avatar/current?channel=${encodeURIComponent(channel)}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.url) {
+          const resolved = d.url.startsWith("http") ? d.url : `${API_BASE}${d.url}`;
+          setVrmUrl(resolved);
+        }
+      })
+      .catch(() => {});
+  }, [channel]);
 
   useEffect(() => {
     if (isOverlay) return;
@@ -261,7 +273,10 @@ export default function App() {
         try {
           const data = JSON.parse(ev.data);
           if (data.tts_quota) setTtsQuota(data.tts_quota);
-          if (data.type === "stop_sing") {
+          if (data.type === "avatar_updated" && data.url) {
+            const resolved = data.url.startsWith("http") ? data.url : `${API_BASE}${data.url}`;
+            setVrmUrl(resolved);
+          } else if (data.type === "stop_sing") {
             if (currentAudioRef.current) {
               currentAudioRef.current.pause();
               currentAudioRef.current = null;
@@ -545,14 +560,37 @@ export default function App() {
                 cursor: "pointer",
               }}
             >
-              📁 Load .vrm 3D Model
+              📁 Load .vrm / .glb 3D Model
               <input
                 type="file"
-                accept=".vrm"
+                accept=".vrm,.glb"
                 style={{ display: "none" }}
-                onChange={(e) => {
+                onChange={async (e) => {
                   const file = e.target.files?.[0];
-                  if (file) setVrmUrl(URL.createObjectURL(file));
+                  if (!file) return;
+                  const localPreview = URL.createObjectURL(file);
+                  setVrmUrl(localPreview);
+                  setStatusNote("3D model OBS එකට sync කරනවා...");
+                  try {
+                    const res = await fetch(
+                      `${API_BASE}/api/avatar/upload?channel=${encodeURIComponent(channel)}`,
+                      {
+                        method: "POST",
+                        headers: { "Content-Type": "application/octet-stream" },
+                        body: file,
+                      }
+                    );
+                    const data = await res.json();
+                    if (data?.ok && data?.url) {
+                      const resolved = data.url.startsWith("http") ? data.url : `${API_BASE}${data.url}`;
+                      setVrmUrl(resolved);
+                      setStatusNote("3D model OBS එකට sync වුණා (link වෙනස් නොකර)!");
+                    } else {
+                      setStatusNote("3D model local preview load වුණා.");
+                    }
+                  } catch {
+                    setStatusNote("3D model local preview load වුණා.");
+                  }
                 }}
               />
             </label>

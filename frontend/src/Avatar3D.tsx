@@ -84,6 +84,7 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
     }
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.setClearColor(0x000000, 0);
     container.innerHTML = "";
     container.appendChild(renderer.domElement);
@@ -132,8 +133,24 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
 
     // Background halo ring removed per user preference
 
-    // Try loading VRM model with automatic retries (for 18MB download over tunnel)
+    // Try loading VRM or Avaturn GLB model with automatic retries
     let activeVrm: VRM | null = null;
+    let glbMixer: THREE.AnimationMixer | null = null;
+    let glbActionA: THREE.AnimationAction | null = null;
+    let glbActionB: THREE.AnimationAction | null = null;
+    let glbActiveAction: THREE.AnimationAction | null = null;
+    let glbClipDuration = 0;
+    const glbMorphMeshes: THREE.Mesh[] = [];
+    const glbBones: Record<string, THREE.Bone> = {};
+    const setGlbMorph = (name: string, val: number) => {
+      for (const m of glbMorphMeshes) {
+        const idx = m.morphTargetDictionary?.[name];
+        if (idx !== undefined && m.morphTargetInfluences) {
+          m.morphTargetInfluences[idx] = val;
+        }
+      }
+    };
+
     const loader = new GLTFLoader();
     loader.register((parser) => new VRMLoaderPlugin(parser));
 
@@ -144,7 +161,43 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
         (gltf) => {
           if (disposed) return;
           const vrm = gltf.userData.vrm as VRM | undefined;
-          if (!vrm) return;
+          if (!vrm) {
+            // Standard GLB (e.g. Avaturn with ARKit blendshapes & embedded animation)
+            glbMorphMeshes.length = 0;
+            gltf.scene.traverse((obj: any) => {
+              if (obj.isMesh && obj.morphTargetDictionary && obj.morphTargetInfluences) {
+                glbMorphMeshes.push(obj);
+              }
+              if (obj.isBone && obj.name) {
+                glbBones[obj.name] = obj;
+              }
+            });
+            if (gltf.animations && gltf.animations.length > 0) {
+              glbMixer = new THREE.AnimationMixer(gltf.scene);
+              const clipA = gltf.animations[0];
+              const clipB = clipA.clone();
+              glbClipDuration = clipA.duration;
+              glbActionA = glbMixer.clipAction(clipA);
+              glbActionB = glbMixer.clipAction(clipB);
+              glbActionA.setLoop(THREE.LoopOnce, 1);
+              glbActionB.setLoop(THREE.LoopOnce, 1);
+              glbActionA.clampWhenFinished = true;
+              glbActionB.clampWhenFinished = true;
+              glbActionA.play();
+              glbActiveAction = glbActionA;
+            }
+            if (glbBones.Head) {
+              const hp = new THREE.Vector3();
+              glbBones.Head.getWorldPosition(hp);
+              camera.position.set(0, hp.y + 0.04, 1.32);
+              camera.lookAt(0, hp.y - 0.1, 0);
+            }
+            scene.remove(fallbackGroup);
+            scene.add(gltf.scene);
+            setVrmLoaded(true);
+            setVrmStatus("loaded");
+            return;
+          }
 
           VRMUtils.removeUnnecessaryVertices(gltf.scene);
           VRMUtils.combineSkeletons(gltf.scene);
@@ -478,6 +531,47 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
         }
 
         activeVrm.update(delta);
+      } else if (glbMorphMeshes.length > 0 || glbMixer) {
+        if (glbMixer) {
+          glbMixer.update(delta);
+          if (glbActiveAction && glbClipDuration > 0.6 && glbActiveAction.time >= glbClipDuration - 0.4) {
+            const nextAction = glbActiveAction === glbActionA ? glbActionB : glbActionA;
+            if (nextAction) {
+              nextAction.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play();
+              glbActiveAction.crossFadeTo(nextAction, 0.4, false);
+              glbActiveAction = nextAction;
+            }
+          }
+        }
+        setGlbMorph("eyeBlinkLeft", blinkAmount);
+        setGlbMorph("eyeBlinkRight", blinkAmount);
+        setGlbMorph("eyesClosed", blinkAmount * 0.7);
+
+        const mouth = speaking ? Math.min(0.55, mOpen * 0.55) : 0;
+        setGlbMorph("mouthOpen", 0);
+        setGlbMorph("jawOpen", mouth);
+        setGlbMorph("viseme_aa", 0);
+        setGlbMorph("viseme_O", speaking ? Math.max(0, Math.sin(elapsed * 8) * mouth * 0.35) : 0);
+
+        const smile = emo === "angry" ? 0 : emo === "happy" || emo === "excited" ? (speaking ? 0.35 : 0.6) : 0.15;
+        const angry = emo === "angry" ? 0.85 : 0;
+        const surp = emo === "surprised" && !speaking ? 0.75 : 0;
+        setGlbMorph("mouthSmileLeft", smile);
+        setGlbMorph("mouthSmileRight", smile);
+        setGlbMorph("mouthSmile", smile * 0.6);
+        setGlbMorph("cheekSquintLeft", smile * 0.4);
+        setGlbMorph("cheekSquintRight", smile * 0.4);
+        setGlbMorph("browDownLeft", angry);
+        setGlbMorph("browDownRight", angry);
+        setGlbMorph("eyeWideLeft", surp);
+        setGlbMorph("eyeWideRight", surp);
+
+        if (glbBones.Head) {
+          glbBones.Head.rotation.x += (speaking ? Math.sin(elapsed * 5.0) * 0.035 : 0);
+        }
+        if (singing && glbBones.Spine1) {
+          glbBones.Spine1.rotation.z += Math.sin(elapsed * 4.8) * 0.04;
+        }
       } else {
         // Fallback bust animation
         fallbackGroup.position.y = Math.sin(elapsed * 1.6) * 0.02;

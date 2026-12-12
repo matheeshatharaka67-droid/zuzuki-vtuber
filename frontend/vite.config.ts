@@ -5,8 +5,7 @@ import { defineConfig, Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 
 function fastVrmPlugin(): Plugin {
-  let rawBuf: Buffer | null = null;
-  let gzBuf: Buffer | null = null;
+  const cache = new Map<string, { raw: Buffer; gz: Buffer }>();
 
   // Prevent Node.js from crashing on abrupt WebSocket ECONNRESET from OBS/browser disconnects
   if (!(globalThis as any).__zuzukiErrGuard) {
@@ -17,15 +16,17 @@ function fastVrmPlugin(): Plugin {
     });
   }
 
-  const attachVrmMiddleware = (middlewares: { use: Function }) => {
-    middlewares.use("/avatar.vrm", (req: any, res: any, next: any) => {
+  const attachModelMiddleware = (middlewares: { use: Function }, route: string, fileRel: string) => {
+    middlewares.use(route, (req: any, res: any, next: any) => {
       if (req.method !== "GET" && req.method !== "HEAD") return next();
-      const filePath = path.resolve(__dirname, "public/avatar.vrm");
+      const filePath = path.resolve(__dirname, fileRel);
       if (!fs.existsSync(filePath)) return next();
 
-      if (!rawBuf) {
-        rawBuf = fs.readFileSync(filePath);
-        gzBuf = zlib.gzipSync(rawBuf, { level: 6 });
+      let entry = cache.get(route);
+      if (!entry) {
+        const raw = fs.readFileSync(filePath);
+        entry = { raw, gz: zlib.gzipSync(raw, { level: 6 }) };
+        cache.set(route, entry);
       }
 
       const acceptsGzip = String(req.headers["accept-encoding"] || "").includes("gzip");
@@ -33,13 +34,13 @@ function fastVrmPlugin(): Plugin {
       res.setHeader("Cache-Control", "public, max-age=604800");
       res.setHeader("Vary", "Accept-Encoding");
 
-      if (acceptsGzip && gzBuf) {
+      if (acceptsGzip) {
         res.setHeader("Content-Encoding", "gzip");
-        res.setHeader("Content-Length", String(gzBuf.length));
-        res.end(req.method === "HEAD" ? undefined : gzBuf);
+        res.setHeader("Content-Length", String(entry.gz.length));
+        res.end(req.method === "HEAD" ? undefined : entry.gz);
       } else {
-        res.setHeader("Content-Length", String(rawBuf.length));
-        res.end(req.method === "HEAD" ? undefined : rawBuf);
+        res.setHeader("Content-Length", String(entry.raw.length));
+        res.end(req.method === "HEAD" ? undefined : entry.raw);
       }
     });
   };
@@ -47,10 +48,12 @@ function fastVrmPlugin(): Plugin {
   return {
     name: "fast-vrm-cache",
     configureServer(server) {
-      attachVrmMiddleware(server.middlewares);
+      attachModelMiddleware(server.middlewares, "/avatar.vrm", "public/avatar.vrm");
+      attachModelMiddleware(server.middlewares, "/avatar.glb", "public/avatar.glb");
     },
     configurePreviewServer(server) {
-      attachVrmMiddleware(server.middlewares);
+      attachModelMiddleware(server.middlewares, "/avatar.vrm", "public/avatar.vrm");
+      attachModelMiddleware(server.middlewares, "/avatar.glb", "public/avatar.glb");
     },
   };
 }
