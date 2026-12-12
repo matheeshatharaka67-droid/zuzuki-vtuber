@@ -553,7 +553,7 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
         setGlbMorph("viseme_aa", 0);
         setGlbMorph("viseme_O", speaking ? Math.max(0, Math.sin(elapsed * 8) * mouth * 0.35) : 0);
 
-        const smile = emo === "angry" ? 0 : emo === "happy" || emo === "excited" ? (speaking ? 0.35 : 0.6) : 0.15;
+        const smile = speaking && (emo === "happy" || emo === "excited") ? 0.45 : 0;
         const angry = emo === "angry" ? 0.85 : 0;
         const surp = emo === "surprised" && !speaking ? 0.75 : 0;
         setGlbMorph("mouthSmileLeft", smile);
