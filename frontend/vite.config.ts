@@ -8,6 +8,15 @@ function fastVrmPlugin(): Plugin {
   let rawBuf: Buffer | null = null;
   let gzBuf: Buffer | null = null;
 
+  // Prevent Node.js from crashing on abrupt WebSocket ECONNRESET from OBS/browser disconnects
+  if (!(globalThis as any).__zuzukiErrGuard) {
+    (globalThis as any).__zuzukiErrGuard = true;
+    process.on("uncaughtException", (err: any) => {
+      if (err?.code === "ECONNRESET" || err?.code === "EPIPE") return;
+      console.error(err);
+    });
+  }
+
   const attachVrmMiddleware = (middlewares: { use: Function }) => {
     middlewares.use("/avatar.vrm", (req: any, res: any, next: any) => {
       if (req.method !== "GET" && req.method !== "HEAD") return next();
