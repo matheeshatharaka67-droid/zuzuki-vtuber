@@ -74,7 +74,14 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
     camera.position.set(0, 1.38, 3.4);
     camera.lookAt(0, 1.24, 0);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    } catch (err) {
+      console.error("WebGLRenderer init failed:", err);
+      setVrmStatus("error");
+      return;
+    }
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setClearColor(0x000000, 0);
@@ -169,8 +176,9 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
           setVrmStatus("loaded");
         },
         (progress) => {
-          if (disposed || !progress.total) return;
-          setLoadPct(Math.min(99, Math.round((progress.loaded / progress.total) * 100)));
+          if (disposed) return;
+          const total = progress.total && progress.total > 0 ? progress.total : 11100000;
+          setLoadPct(Math.min(99, Math.round((progress.loaded / total) * 100)));
         },
         (err) => {
           console.error("VRM load error (attempt " + attempt + "):", err);
@@ -586,23 +594,50 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
         <div
           style={{
             position: "absolute",
-            bottom: "10px",
+            top: "50%",
             left: "50%",
-            transform: "translateX(-50%)",
-            fontSize: "12px",
-            color: "#e2e8f0",
-            background: "rgba(12, 14, 28, 0.78)",
-            padding: "4px 10px",
-            borderRadius: "999px",
+            transform: "translate(-50%, -50%)",
+            fontSize: "13px",
+            fontWeight: 600,
+            color: "#f8fafc",
+            background: "rgba(12, 14, 28, 0.88)",
+            border: "1px solid rgba(255, 79, 154, 0.55)",
+            padding: "8px 14px",
+            borderRadius: "12px",
             pointerEvents: "none",
             whiteSpace: "nowrap",
+            zIndex: 10,
+            minWidth: "180px",
+            textAlign: "center",
           }}
         >
-          {vrmStatus === "loading"
-            ? `Loading Zuzuki 3D... ${loadPct > 0 ? `${loadPct}%` : ""}`
-            : showSubtitle
-            ? "Realistic 3D සඳහා .vrm model එකක් upload කරන්න"
-            : "3D Model load error"}
+          <div>
+            {vrmStatus === "loading"
+              ? `Loading Zuzuki 3D... ${loadPct}%`
+              : showSubtitle
+              ? "Realistic 3D සඳහා .vrm model එකක් upload කරන්න"
+              : "3D Model load error"}
+          </div>
+          {vrmStatus === "loading" && (
+            <div
+              style={{
+                marginTop: "6px",
+                height: "4px",
+                borderRadius: "999px",
+                background: "rgba(255,255,255,0.14)",
+                overflow: "hidden",
+              }}
+            >
+              <div
+                style={{
+                  width: `${loadPct}%`,
+                  height: "100%",
+                  background: "linear-gradient(90deg, #ff4f9a, #38bdf8)",
+                  transition: "width 0.2s ease",
+                }}
+              />
+            </div>
+          )}
         </div>
       )}
     </div>
