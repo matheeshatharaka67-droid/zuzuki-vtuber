@@ -13,7 +13,7 @@ start "Zuzuki Backend" /min cmd /k "cd /d "%~dp0backend" && .venv\Scripts\python
 timeout /t 2 /nobreak >nul
 
 echo Starting Zuzuki Frontend (Port 5173)...
-start "Zuzuki Frontend" /min cmd /k "cd /d "%~dp0frontend" && npm.cmd run dev"
+start "Zuzuki Frontend" /min cmd /k "cd /d "%~dp0frontend" && (if not exist dist call npm.cmd run build) && npx.cmd vite preview --host 0.0.0.0 --port 5173"
 
 timeout /t 3 /nobreak >nul
 
