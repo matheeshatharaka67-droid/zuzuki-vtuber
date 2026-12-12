@@ -27,7 +27,7 @@ export default function App() {
   const [channel, setChannel] = useState(initialChannel);
   const [connected, setConnected] = useState(false);
   const [audioUnlocked, setAudioUnlocked] = useState(false);
-  const [vrmUrl, setVrmUrl] = useState<string>("/avatar.glb");
+  const [vrmUrl, setVrmUrl] = useState<string>("/avatar.vrm");
   const [mouthOpen, setMouthOpen] = useState(0);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isSinging, setIsSinging] = useState(false);
