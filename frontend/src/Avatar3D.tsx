@@ -189,8 +189,8 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
             if (glbBones.Head) {
               const hp = new THREE.Vector3();
               glbBones.Head.getWorldPosition(hp);
-              camera.position.set(0, hp.y - 0.35, 2.55);
-              camera.lookAt(0, hp.y - 0.48, 0);
+              camera.position.set(0, hp.y - 0.28, 2.75);
+              camera.lookAt(0, hp.y - 0.38, 0);
             }
             scene.remove(fallbackGroup);
             scene.add(gltf.scene);
