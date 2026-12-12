@@ -85,23 +85,17 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
     renderer.setClearColor(0x000000, 0);
     container.innerHTML = "";
     container.appendChild(renderer.domElement);
 
-    // Warm Front Studio Lighting
-    const hemiLight = new THREE.HemisphereLight(0xfff6ee, 0x3a2e4d, 1.0);
-    scene.add(hemiLight);
+    // Studio Lighting
+    const ambient = new THREE.AmbientLight(0xffffff, 1.15);
+    scene.add(ambient);
 
-    const keyLight = new THREE.DirectionalLight(0xfff2e6, 2.0);
-    keyLight.position.set(0.9, 2.2, 3.2);
+    const keyLight = new THREE.DirectionalLight(0xfff5ee, 1.45);
+    keyLight.position.set(1.8, 3.0, 3.2);
     scene.add(keyLight);
-
-    const fillLight = new THREE.DirectionalLight(0xdbeafe, 0.85);
-    fillLight.position.set(-1.8, 1.6, 2.4);
-    scene.add(fillLight);
 
     const rimLight = new THREE.PointLight(0x38bdf8, 1.8, 8);
     rimLight.position.set(-1.5, 1.8, -1.5);
@@ -195,8 +189,8 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
             if (glbBones.Head) {
               const hp = new THREE.Vector3();
               glbBones.Head.getWorldPosition(hp);
-              camera.position.set(0, hp.y + 0.04, 1.32);
-              camera.lookAt(0, hp.y - 0.1, 0);
+              camera.position.set(0, hp.y - 0.25, 2.35);
+              camera.lookAt(0, hp.y - 0.36, 0);
             }
             scene.remove(fallbackGroup);
             scene.add(gltf.scene);
