@@ -547,8 +547,8 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
         setGlbMorph("eyeBlinkRight", blinkAmount);
         setGlbMorph("eyesClosed", blinkAmount * 0.7);
 
-        const mouth = speaking ? Math.min(0.55, mOpen * 0.55) : 0;
-        setGlbMorph("mouthOpen", 0);
+        const mouth = speaking ? Math.min(0.75, mOpen * 0.9) : 0;
+        setGlbMorph("mouthOpen", mouth * 0.35);
         setGlbMorph("jawOpen", mouth);
         setGlbMorph("viseme_aa", 0);
         setGlbMorph("viseme_O", speaking ? Math.max(0, Math.sin(elapsed * 8) * mouth * 0.35) : 0);
