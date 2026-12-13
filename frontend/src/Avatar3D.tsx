@@ -66,12 +66,6 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
   const [loadPct, setLoadPct] = useState<number>(0);
 
   useEffect(() => {
-    if (altAnimationUrl && setAltActionRef.current) {
-      setAltActionRef.current(altAnimationUrl);
-    }
-  }, [altAnimationUrl]);
-
-  useEffect(() => {
     stateRef.current = { mouthOpen, emotion, isSpeaking, isSinging, facingYaw, isWalking, useAltAnimation };
   }, [mouthOpen, emotion, isSpeaking, isSinging, facingYaw, isWalking, useAltAnimation]);
 
@@ -217,9 +211,11 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
                   nextAltAct.setLoop(THREE.LoopRepeat, Infinity);
                   if ((glbActionAlt && glbActiveAction === glbActionAlt) || stateRef.current.useAltAnimation) {
                     if (glbActiveAction && glbActiveAction !== nextAltAct) {
+                      nextAltAct.paused = false;
                       nextAltAct.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play();
                       glbActiveAction.crossFadeTo(nextAltAct, 0.55, false);
                       glbActiveAction = nextAltAct;
+                      currentUseAlt = true;
                     }
                   }
                   glbActionAlt = nextAltAct;
