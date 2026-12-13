@@ -22,6 +22,7 @@ const WS_BASE = API_BASE.replace(/^http/, "ws");
 export default function App() {
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
   const isOverlay = params.get("mode") === "overlay";
+  const walkActive = isOverlay && params.get("walk") !== "0";
   const initialChannel = params.get("channel") || "demo";
 
   const [channel, setChannel] = useState(initialChannel);
@@ -58,6 +59,91 @@ export default function App() {
 
   const queueRef = useRef<SpeakPayload[]>([]);
   const playingRef = useRef(false);
+  const walkWrapperRef = useRef<HTMLDivElement | null>(null);
+  const walkStateRef = useRef({
+    x: 16,
+    dir: 1 as 1 | -1,
+    lastTs: 0,
+    lastYaw: Math.PI / 2,
+    phase: "walk" as "walk" | "middle_pause",
+    pauseUntil: 0,
+    midTriggered: false,
+    lastAlt: false,
+  });
+  const [facingYaw, setFacingYaw] = useState<number>(Math.PI / 2);
+  const [useAltAnim, setUseAltAnim] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!walkActive) return;
+    let rafId = 0;
+    const step = (ts: number) => {
+      const st = walkStateRef.current;
+      if (!st.lastTs) st.lastTs = ts;
+      const dt = Math.min(0.05, (ts - st.lastTs) / 1000);
+      st.lastTs = ts;
+
+      const maxX = Math.max(16, window.innerWidth - 251);
+      const midX = (16 + maxX) / 2;
+      let nextYaw = st.lastYaw;
+      let nextAlt = st.lastAlt;
+
+      if (isSpeaking) {
+        nextYaw = 0;
+        nextAlt = true;
+      } else if (st.phase === "middle_pause") {
+        nextYaw = 0;
+        nextAlt = true;
+        if (ts >= st.pauseUntil) {
+          st.phase = "walk";
+          nextAlt = false;
+          nextYaw = st.dir === 1 ? Math.PI / 2 : -Math.PI / 2;
+        }
+      } else {
+        nextAlt = false;
+        const prevX = st.x;
+        st.x += st.dir * 145 * dt;
+        const crossedMid =
+          !st.midTriggered &&
+          ((st.dir === 1 && prevX < midX && st.x >= midX) ||
+            (st.dir === -1 && prevX > midX && st.x <= midX));
+        if (crossedMid) {
+          st.x = midX;
+          st.midTriggered = true;
+          st.phase = "middle_pause";
+          st.pauseUntil = ts + 16200;
+          nextYaw = 0;
+          nextAlt = true;
+        } else {
+          if (st.x >= maxX) {
+            st.x = maxX;
+            st.dir = -1;
+            st.midTriggered = false;
+          } else if (st.x <= 16) {
+            st.x = 16;
+            st.dir = 1;
+            st.midTriggered = false;
+          }
+          nextYaw = st.dir === 1 ? Math.PI / 2 : -Math.PI / 2;
+        }
+      }
+
+      if (nextYaw !== st.lastYaw) {
+        st.lastYaw = nextYaw;
+        setFacingYaw(nextYaw);
+      }
+      if (nextAlt !== st.lastAlt) {
+        st.lastAlt = nextAlt;
+        setUseAltAnim(nextAlt);
+      }
+
+      if (walkWrapperRef.current) {
+        walkWrapperRef.current.style.transform = `translate3d(${st.x.toFixed(1)}px, 0, 0)`;
+      }
+      rafId = requestAnimationFrame(step);
+    };
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
+  }, [walkActive, isSpeaking]);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const volumeRef = useRef<number>(1.0);
   const gainNodeRef = useRef<GainNode | null>(null);
@@ -397,6 +483,38 @@ export default function App() {
   };
 
   if (isOverlay) {
+    if (walkActive) {
+      return (
+        <div style={{ width: "100vw", height: "100vh", position: "relative", overflow: "hidden", pointerEvents: "none" }}>
+          <div
+            ref={walkWrapperRef}
+            style={{
+              position: "fixed",
+              bottom: 0,
+              left: 0,
+              width: "235px",
+              height: "320px",
+              transform: "translate3d(16px, 0, 0)",
+              willChange: "transform",
+            }}
+          >
+            <Avatar3D
+              mouthOpen={mouthOpen}
+              emotion={emotion}
+              isSpeaking={isSpeaking}
+              isSinging={isSinging}
+              vrmUrl="/animations/model (7).glb"
+              altAnimationUrl="/animations/model (5).glb"
+              useAltAnimation={useAltAnim || isSpeaking}
+              showSubtitle={false}
+              fullBody={true}
+              facingYaw={facingYaw}
+              isWalking={walkActive && !isSpeaking && !useAltAnim}
+            />
+          </div>
+        </div>
+      );
+    }
     return (
       <div style={{ width: "100vw", height: "100vh", display: "flex", alignItems: "flex-end", justifyContent: "center", paddingBottom: "12px" }}>
         <Avatar3D
