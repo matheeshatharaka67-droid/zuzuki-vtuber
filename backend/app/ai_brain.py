@@ -26,12 +26,12 @@ AUTHOR_NICKNAMES: dict[str, str] = {
     "shashmikatharuneth": "බිත්තරය",
     "loop14l": "ගොටුකොලයා",
     "kaushi.quotes": "ආච්චී",
-    "tashi________00-y5k": "ටශී මැණිකේ",
+    "tashi________00-y5k": "ටශී",
 }
 
 CUSTOM_WELCOMES: dict[str, str] = {
     "gamingsasiya22": "ආ කෙල්ලෙක් නැති එකා කොහොමද ඔයාට!",
-    "tashi________00-y5k": "ටශී මැණිකේ, අපේ ලයිව් එකට සාදරයෙන් පිළිගන්නවා!",
+    "tashi________00-y5k": "ටශී, අපේ ලයිව් එකට සාදරයෙන් පිළිගන්නවා!",
 }
 
 
