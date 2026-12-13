@@ -60,13 +60,26 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const stateRef = useRef({ mouthOpen, emotion, isSpeaking, isSinging, facingYaw, isWalking, useAltAnimation });
+  const setAltActionRef = useRef<((url: string) => void) | null>(null);
   const [vrmLoaded, setVrmLoaded] = useState(false);
   const [vrmStatus, setVrmStatus] = useState<"loading" | "loaded" | "error">("loading");
   const [loadPct, setLoadPct] = useState<number>(0);
 
   useEffect(() => {
+    if (altAnimationUrl && setAltActionRef.current) {
+      setAltActionRef.current(altAnimationUrl);
+    }
+  }, [altAnimationUrl]);
+
+  useEffect(() => {
     stateRef.current = { mouthOpen, emotion, isSpeaking, isSinging, facingYaw, isWalking, useAltAnimation };
   }, [mouthOpen, emotion, isSpeaking, isSinging, facingYaw, isWalking, useAltAnimation]);
+
+  useEffect(() => {
+    if (altAnimationUrl && setAltActionRef.current) {
+      setAltActionRef.current(altAnimationUrl);
+    }
+  }, [altAnimationUrl]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -197,12 +210,21 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
                 glbActionA.setLoop(THREE.LoopRepeat, Infinity);
                 glbActionA.play();
                 glbActiveAction = glbActionA;
-                if (altAnimationUrl) {
-                  loader.load(altAnimationUrl, (altGltf) => {
+                setAltActionRef.current = (url: string) => {
+                  loader.load(url, (altGltf) => {
                     if (disposed || !glbMixer || !altGltf.animations?.length) return;
-                    glbActionAlt = glbMixer.clipAction(altGltf.animations[0]);
-                    glbActionAlt.setLoop(THREE.LoopRepeat, Infinity);
+                    const nextAltAct = glbMixer.clipAction(altGltf.animations[0]);
+                    nextAltAct.setLoop(THREE.LoopRepeat, Infinity);
+                    if (glbActionAlt && glbActiveAction === glbActionAlt) {
+                      nextAltAct.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play();
+                      glbActionAlt.crossFadeTo(nextAltAct, 0.25, false);
+                      glbActiveAction = nextAltAct;
+                    }
+                    glbActionAlt = nextAltAct;
                   });
+                };
+                if (altAnimationUrl) {
+                  setAltActionRef.current(altAnimationUrl);
                 }
               } else {
                 glbActionA.setLoop(THREE.LoopOnce, 1);

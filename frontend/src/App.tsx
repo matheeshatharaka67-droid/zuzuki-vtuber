@@ -19,6 +19,13 @@ interface SpeakPayload {
 const API_BASE = import.meta.env.VITE_API_URL || window.location.origin;
 const WS_BASE = API_BASE.replace(/^http/, "ws");
 
+const PAUSE_ANIMATIONS = [
+  "/animations/model (5).glb",
+  "/animations/model (6).glb",
+  "/animations/model (10).glb",
+  "/animations/model (12).glb",
+];
+
 export default function App() {
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
   const isOverlay = params.get("mode") === "overlay";
@@ -28,6 +35,7 @@ export default function App() {
   const [channel, setChannel] = useState(initialChannel);
   const [connected, setConnected] = useState(false);
   const [audioUnlocked, setAudioUnlocked] = useState(false);
+  const [pauseAnimUrl, setPauseAnimUrl] = useState<string>(PAUSE_ANIMATIONS[0]);
   const [volume, setVolume] = useState<number>(1.0);
   const [vrmUrl, setVrmUrl] = useState<string>("/avatar.vrm");
   const [mouthOpen, setMouthOpen] = useState(0);
@@ -142,6 +150,9 @@ export default function App() {
       }
       if (nextAlt !== st.lastAlt) {
         st.lastAlt = nextAlt;
+        if (nextAlt) {
+          setPauseAnimUrl(PAUSE_ANIMATIONS[Math.floor(Math.random() * PAUSE_ANIMATIONS.length)]);
+        }
         setUseAltAnim(nextAlt);
       }
 
@@ -513,7 +524,7 @@ export default function App() {
               isSpeaking={isSpeaking}
               isSinging={isSinging}
               vrmUrl="/animations/model (7).glb"
-              altAnimationUrl="/animations/model (5).glb"
+              altAnimationUrl={pauseAnimUrl}
               useAltAnimation={useAltAnim || isSpeaking}
               showSubtitle={false}
               fullBody={true}
