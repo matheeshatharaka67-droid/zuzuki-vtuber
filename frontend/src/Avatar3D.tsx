@@ -654,19 +654,7 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
         setGlbMorph("eyeWideRight", surp);
 
         if (glbBones.Head) {
-          glbBones.Head.rotation.x += (speaking ? Math.sin(elapsed * 5.0) * 0.045 : 0);
-          glbBones.Head.rotation.y += (speaking ? Math.sin(elapsed * 2.2) * 0.06 : 0);
-        }
-        if (speaking) {
-          const gAmp = 0.08 + mOpen * 0.16;
-          if (glbBones.LeftForeArm) {
-            glbBones.LeftForeArm.rotation.x += Math.sin(elapsed * 3.4) * gAmp;
-            glbBones.LeftForeArm.rotation.z += Math.cos(elapsed * 2.7) * gAmp * 0.6;
-          }
-          if (glbBones.RightForeArm) {
-            glbBones.RightForeArm.rotation.x += Math.cos(elapsed * 3.1) * gAmp;
-            glbBones.RightForeArm.rotation.z -= Math.sin(elapsed * 2.5) * gAmp * 0.6;
-          }
+          glbBones.Head.rotation.x += (speaking ? Math.sin(elapsed * 5.0) * 0.035 : 0);
         }
         if (singing && glbBones.Spine1) {
           glbBones.Spine1.rotation.z += Math.sin(elapsed * 4.8) * 0.04;
