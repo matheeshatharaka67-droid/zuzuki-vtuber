@@ -42,7 +42,7 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
   isSpeaking,
   isSinging = false,
   vrmUrl = "/avatar.vrm",
-  aiName = "Zuzuki",
+  aiName = "Mia",
   showSubtitle = true,
   subtitle,
   viewerQuestion,

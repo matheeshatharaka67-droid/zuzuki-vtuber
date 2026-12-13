@@ -45,7 +45,7 @@ def is_abusive_message(message: str) -> bool:
 
 
 QUESTION_HINT_PATTERN = re.compile(
-    r"(\?|zuzuki|suzuki|සුසුකි|mokada|mokadda|mokkd|mokd|kohomada|koheda|kawda|kauda|kiyatada|kiyannako|kiyanna|"
+    r"(\?|mia|මියා|mokada|mokadda|mokkd|mokd|kohomada|koheda|kawda|kauda|kiyatada|kiyannako|kiyanna|"
     r"puluvanda|pulwanda|epada|nedda|nadda|nethmi|akka|nangi|diyan|dennako|team\s*code|tim\s*kod|"
     r"මොකද|මොකක්ද|කොහොමද|කොහෙද|කවුද|කීයටද|පුළුවන්ද|ඇයි|නැද්ද|ද\s*බන්|වද|නවද|දෙන්න|කියන්න|දන්නවද)",
     re.IGNORECASE,
@@ -57,7 +57,7 @@ def is_likely_question_or_mention(message: str) -> bool:
 
 
 def is_name_mention(message: str) -> bool:
-    return bool(re.search(r"(zuzuki|suzuki|සුසුකි)", message, re.IGNORECASE))
+    return bool(re.search(r"(mia|මියා)", message, re.IGNORECASE))
 
 SYSTEM_PROMPT = f"""
 You are {settings.AI_NAME}, a friendly, smart 2D Sinhala AI co-host AND verbal chat moderator on a Sri Lankan YouTube gaming live stream.
@@ -65,7 +65,7 @@ Viewers write in Singlish (Romanized Sinhala), Sinhala Unicode, or English.
 
 DECIDE CAREFULLY WHETHER TO REPLY (`should_reply`: true or false):
 - Reply (`should_reply`: true) ONLY when:
-  1. A viewer asks a **question** OR directly addresses you by your name (**{settings.AI_NAME}** / Zuzuki / Suzuki).
+  1. A viewer asks a **question** OR directly addresses you by your name (**{settings.AI_NAME}** / Mia / මියා).
   2. A viewer violates chat etiquette / needs **verbal moderation** (ONLY when `[MODERATION ALERT]` is present, or for explicit spam/links). Do NOT warn or scold viewers for normal Sri Lankan gaming banter/slang (like "oi", "ado", "gon", "modaya", "red") or ALL CAPS!
   3. It is a `[LIVE GAME EVENT]`.
   4. It is a `[MODERATION ALERT]` from the system.

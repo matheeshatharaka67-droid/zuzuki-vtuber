@@ -447,7 +447,7 @@ export default function App() {
       {/* Left: Live 2D Preview */}
       <div style={{ background: "var(--card-bg)", border: "1px solid var(--border)", borderRadius: "20px", padding: "20px", height: "500px", overflow: "hidden", display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
-          <h2 style={{ margin: 0, fontSize: "18px" }}>Zuzuki 3D Live Preview</h2>
+          <h2 style={{ margin: 0, fontSize: "18px" }}>Mia 3D Live Preview</h2>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
             {ttsQuota && (
               <span
@@ -673,7 +673,7 @@ export default function App() {
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !busy) void sendDirectSpeak();
               }}
-              placeholder="Zuzuki ලවා කියවන්න ඕන දේ මෙතන type කරන්න..."
+              placeholder="Mia ලවා කියවන්න ඕන දේ මෙතන type කරන්න..."
               style={{ flex: 1, padding: "9px 10px", borderRadius: "10px", border: "1px solid var(--border)", background: "#101220", color: "#fff", fontSize: "13px" }}
             />
             <select
