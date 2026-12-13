@@ -210,19 +210,30 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
                 glbActionA.setLoop(THREE.LoopRepeat, Infinity);
                 glbActionA.play();
                 glbActiveAction = glbActionA;
-                setAltActionRef.current = (url: string) => {
-                  loader.load(url, (altGltf) => {
-                    if (disposed || !glbMixer || !altGltf.animations?.length) return;
-                    const nextAltAct = glbMixer.clipAction(altGltf.animations[0]);
-                    nextAltAct.setLoop(THREE.LoopRepeat, Infinity);
-                    if ((glbActionAlt && glbActiveAction === glbActionAlt) || stateRef.current.useAltAnimation) {
+                const altClipCache = new Map<string, THREE.AnimationClip>();
+                const applyAltClip = (clip: THREE.AnimationClip) => {
+                  if (disposed || !glbMixer) return;
+                  const nextAltAct = glbMixer.clipAction(clip);
+                  nextAltAct.setLoop(THREE.LoopRepeat, Infinity);
+                  if ((glbActionAlt && glbActiveAction === glbActionAlt) || stateRef.current.useAltAnimation) {
+                    if (glbActiveAction && glbActiveAction !== nextAltAct) {
                       nextAltAct.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play();
-                      if (glbActiveAction) {
-                        glbActiveAction.crossFadeTo(nextAltAct, 0.25, false);
-                      }
+                      glbActiveAction.crossFadeTo(nextAltAct, 0.55, false);
                       glbActiveAction = nextAltAct;
                     }
-                    glbActionAlt = nextAltAct;
+                  }
+                  glbActionAlt = nextAltAct;
+                };
+                setAltActionRef.current = (url: string) => {
+                  const cached = altClipCache.get(url);
+                  if (cached) {
+                    applyAltClip(cached);
+                    return;
+                  }
+                  loader.load(url, (altGltf) => {
+                    if (disposed || !altGltf.animations?.length) return;
+                    altClipCache.set(url, altGltf.animations[0]);
+                    applyAltClip(altGltf.animations[0]);
                   });
                 };
                 if (altAnimationUrl) {
