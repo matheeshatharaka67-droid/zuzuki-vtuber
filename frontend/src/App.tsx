@@ -604,6 +604,8 @@ export default function App() {
           isSpeaking={isSpeaking}
           isSinging={isSinging}
           vrmUrl={vrmUrl}
+          altAnimationUrl={pauseAnimUrl}
+          useAltAnimation={true}
           showSubtitle={false}
         />
       </div>
