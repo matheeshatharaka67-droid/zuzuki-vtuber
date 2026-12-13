@@ -118,12 +118,21 @@ export default function App() {
             st.x = maxX;
             st.dir = -1;
             st.midTriggered = false;
+            st.phase = "middle_pause";
+            st.pauseUntil = ts + 8000;
+            nextYaw = 0;
+            nextAlt = true;
           } else if (st.x <= 16) {
             st.x = 16;
             st.dir = 1;
             st.midTriggered = false;
+            st.phase = "middle_pause";
+            st.pauseUntil = ts + 8000;
+            nextYaw = 0;
+            nextAlt = true;
+          } else {
+            nextYaw = st.dir === 1 ? Math.PI / 2 : -Math.PI / 2;
           }
-          nextYaw = st.dir === 1 ? Math.PI / 2 : -Math.PI / 2;
         }
       }
 
