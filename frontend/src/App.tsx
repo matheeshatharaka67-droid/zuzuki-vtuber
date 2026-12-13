@@ -20,7 +20,6 @@ const API_BASE = import.meta.env.VITE_API_URL || window.location.origin;
 const WS_BASE = API_BASE.replace(/^http/, "ws");
 
 const COMMON_PAUSE_ANIMATIONS = [
-  "/animations/model (6).glb",
   "/animations/model (8).glb",
   "/animations/model (10).glb",
   "/animations/model (12).glb",
@@ -50,7 +49,7 @@ export default function App() {
   const [channel, setChannel] = useState(initialChannel);
   const [connected, setConnected] = useState(false);
   const [audioUnlocked, setAudioUnlocked] = useState(false);
-  const [pauseAnimUrl, setPauseAnimUrl] = useState<string>(COMMON_PAUSE_ANIMATIONS[0]);
+  const [pauseAnimUrl, setPauseAnimUrl] = useState<string>("/animations/model (10).glb");
   const [volume, setVolume] = useState<number>(1.0);
   const [vrmUrl, setVrmUrl] = useState<string>("/avatar.vrm");
   const [mouthOpen, setMouthOpen] = useState(0);
@@ -101,7 +100,7 @@ export default function App() {
   useEffect(() => {
     if (!isOverlay || walkActive) return;
     if (isSpeaking) {
-      setPauseAnimUrl("/animations/model (6).glb");
+      setPauseAnimUrl("/animations/model (10).glb");
       return;
     }
     let pausesSinceRare = 0;
@@ -205,7 +204,7 @@ export default function App() {
         st.lastAlt = nextAlt;
         if (nextAlt) {
           if (isSpeaking) {
-            setPauseAnimUrl("/animations/model (6).glb");
+            setPauseAnimUrl("/animations/model (10).glb");
           } else {
             st.pausesSinceRare += 1;
             setPauseAnimUrl((prev) => {
