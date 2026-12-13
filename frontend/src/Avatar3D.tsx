@@ -438,7 +438,7 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
         }
 
         // Expressive Arm & Hand Gestures (keep upper arms tucked naturally; bend forearms forward via Y, not sideways via Z)
-        const gestureAmp = speaking ? 0.14 + mOpen * 0.18 : 0.02;
+        const gestureAmp = 0.02;
         const excitedBoost = emo === "excited" || emo === "surprised" || emo === "angry" ? 1.3 : 1.0;
 
         let targetLUpperZ = -1.3;
@@ -653,9 +653,7 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
         setGlbMorph("eyeWideLeft", surp);
         setGlbMorph("eyeWideRight", surp);
 
-        if (glbBones.Head) {
-          glbBones.Head.rotation.x += (speaking ? Math.sin(elapsed * 5.0) * 0.035 : 0);
-        }
+        // Keep existing animation motion while speaking (lip-sync only)
         if (singing && glbBones.Spine1) {
           glbBones.Spine1.rotation.z += Math.sin(elapsed * 4.8) * 0.04;
         }
