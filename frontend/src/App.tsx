@@ -19,12 +19,27 @@ interface SpeakPayload {
 const API_BASE = import.meta.env.VITE_API_URL || window.location.origin;
 const WS_BASE = API_BASE.replace(/^http/, "ws");
 
-const PAUSE_ANIMATIONS = [
-  "/animations/model (5).glb",
+const COMMON_PAUSE_ANIMATIONS = [
   "/animations/model (6).glb",
+  "/animations/model (8).glb",
   "/animations/model (10).glb",
   "/animations/model (12).glb",
 ];
+const RARE_PAUSE_ANIMATIONS = [
+  "/animations/model (5).glb",
+  "/animations/model (9).glb",
+];
+
+function pickRandomPauseAnim(prev: string, pausesSinceRare: number): { url: string; resetRare: boolean } {
+  const allowRare = pausesSinceRare >= 4 && Math.random() < 0.15;
+  const pool = allowRare ? RARE_PAUSE_ANIMATIONS : COMMON_PAUSE_ANIMATIONS;
+  const others = pool.filter((u) => u !== prev);
+  const list = others.length > 0 ? others : pool;
+  return {
+    url: list[Math.floor(Math.random() * list.length)],
+    resetRare: allowRare,
+  };
+}
 
 export default function App() {
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
@@ -35,7 +50,7 @@ export default function App() {
   const [channel, setChannel] = useState(initialChannel);
   const [connected, setConnected] = useState(false);
   const [audioUnlocked, setAudioUnlocked] = useState(false);
-  const [pauseAnimUrl, setPauseAnimUrl] = useState<string>(PAUSE_ANIMATIONS[0]);
+  const [pauseAnimUrl, setPauseAnimUrl] = useState<string>(COMMON_PAUSE_ANIMATIONS[0]);
   const [volume, setVolume] = useState<number>(1.0);
   const [vrmUrl, setVrmUrl] = useState<string>("/avatar.vrm");
   const [mouthOpen, setMouthOpen] = useState(0);
@@ -72,6 +87,8 @@ export default function App() {
     x: 16,
     dir: 1 as 1 | -1,
     lastTs: 0,
+    pausesSinceRare: 0,
+    stopAtMid: Math.random() < 0.4,
     lastYaw: Math.PI / 2,
     phase: "walk" as "walk" | "middle_pause",
     pauseUntil: 0,
@@ -102,15 +119,28 @@ export default function App() {
         nextYaw = 0;
         nextAlt = true;
         if (ts >= st.pauseUntil) {
-          st.phase = "walk";
-          nextAlt = false;
-          nextYaw = st.dir === 1 ? Math.PI / 2 : -Math.PI / 2;
+          // 55% chance to stay in place and do another standing animation (walk less)
+          if (Math.random() < 0.55) {
+            st.pauseUntil = ts + 5000 + Math.random() * 8000;
+            st.pausesSinceRare += 1;
+            setPauseAnimUrl((prev) => {
+              const picked = pickRandomPauseAnim(prev, st.pausesSinceRare);
+              if (picked.resetRare) st.pausesSinceRare = 0;
+              return picked.url;
+            });
+          } else {
+            st.phase = "walk";
+            st.stopAtMid = Math.random() < 0.4;
+            nextAlt = false;
+            nextYaw = st.dir === 1 ? Math.PI / 2 : -Math.PI / 2;
+          }
         }
       } else {
         nextAlt = false;
         const prevX = st.x;
         st.x += st.dir * 115 * dt;
         const crossedMid =
+          st.stopAtMid &&
           !st.midTriggered &&
           ((st.dir === 1 && prevX < midX && st.x >= midX) ||
             (st.dir === -1 && prevX > midX && st.x <= midX));
@@ -118,7 +148,7 @@ export default function App() {
           st.x = midX;
           st.midTriggered = true;
           st.phase = "middle_pause";
-          st.pauseUntil = ts + 16200;
+          st.pauseUntil = ts + 5000 + Math.random() * 9000;
           nextYaw = 0;
           nextAlt = true;
         } else {
@@ -127,7 +157,7 @@ export default function App() {
             st.dir = -1;
             st.midTriggered = false;
             st.phase = "middle_pause";
-            st.pauseUntil = ts + 8000;
+            st.pauseUntil = ts + 6000 + Math.random() * 10000;
             nextYaw = 0;
             nextAlt = true;
           } else if (st.x <= 16) {
@@ -135,7 +165,7 @@ export default function App() {
             st.dir = 1;
             st.midTriggered = false;
             st.phase = "middle_pause";
-            st.pauseUntil = ts + 8000;
+            st.pauseUntil = ts + 6000 + Math.random() * 10000;
             nextYaw = 0;
             nextAlt = true;
           } else {
@@ -151,9 +181,11 @@ export default function App() {
       if (nextAlt !== st.lastAlt) {
         st.lastAlt = nextAlt;
         if (nextAlt) {
+          st.pausesSinceRare += 1;
           setPauseAnimUrl((prev) => {
-            const others = PAUSE_ANIMATIONS.filter((u) => u !== prev);
-            return others[Math.floor(Math.random() * others.length)];
+            const picked = pickRandomPauseAnim(prev, st.pausesSinceRare);
+            if (picked.resetRare) st.pausesSinceRare = 0;
+            return picked.url;
           });
         }
         setUseAltAnim(nextAlt);
