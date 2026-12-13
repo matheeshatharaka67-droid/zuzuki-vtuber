@@ -151,7 +151,10 @@ export default function App() {
       if (nextAlt !== st.lastAlt) {
         st.lastAlt = nextAlt;
         if (nextAlt) {
-          setPauseAnimUrl(PAUSE_ANIMATIONS[Math.floor(Math.random() * PAUSE_ANIMATIONS.length)]);
+          setPauseAnimUrl((prev) => {
+            const others = PAUSE_ANIMATIONS.filter((u) => u !== prev);
+            return others[Math.floor(Math.random() * others.length)];
+          });
         }
         setUseAltAnim(nextAlt);
       }

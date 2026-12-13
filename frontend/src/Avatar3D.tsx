@@ -215,9 +215,11 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
                     if (disposed || !glbMixer || !altGltf.animations?.length) return;
                     const nextAltAct = glbMixer.clipAction(altGltf.animations[0]);
                     nextAltAct.setLoop(THREE.LoopRepeat, Infinity);
-                    if (glbActionAlt && glbActiveAction === glbActionAlt) {
+                    if ((glbActionAlt && glbActiveAction === glbActionAlt) || stateRef.current.useAltAnimation) {
                       nextAltAct.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play();
-                      glbActionAlt.crossFadeTo(nextAltAct, 0.25, false);
+                      if (glbActiveAction) {
+                        glbActiveAction.crossFadeTo(nextAltAct, 0.25, false);
+                      }
                       glbActiveAction = nextAltAct;
                     }
                     glbActionAlt = nextAltAct;
