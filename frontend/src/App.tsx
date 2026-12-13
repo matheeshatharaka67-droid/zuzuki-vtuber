@@ -49,7 +49,7 @@ export default function App() {
   const [channel, setChannel] = useState(initialChannel);
   const [connected, setConnected] = useState(false);
   const [audioUnlocked, setAudioUnlocked] = useState(false);
-  const [pauseAnimUrl, setPauseAnimUrl] = useState<string>("/animations/model (10).glb");
+  const [pauseAnimUrl, setPauseAnimUrl] = useState<string>("/animations/model (12).glb");
   const [volume, setVolume] = useState<number>(1.0);
   const [vrmUrl, setVrmUrl] = useState<string>("/avatar.vrm");
   const [mouthOpen, setMouthOpen] = useState(0);
@@ -105,7 +105,7 @@ export default function App() {
     }
     let pausesSinceRare = 0;
     const scheduleNext = () => {
-      const delay = 7000 + Math.random() * 9000;
+      const delay = 4000 + Math.random() * 6000;
       return window.setTimeout(() => {
         pausesSinceRare += 1;
         setPauseAnimUrl((prev) => {
