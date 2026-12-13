@@ -16,6 +16,11 @@ interface Avatar3DProps {
   subtitle?: string;
   viewerQuestion?: string;
   viewerAuthor?: string;
+  fullBody?: boolean;
+  facingYaw?: number;
+  isWalking?: boolean;
+  altAnimationUrl?: string;
+  useAltAnimation?: boolean;
 }
 
 const EMOTION_HEX: Record<Emotion, number> = {
@@ -47,16 +52,21 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
   subtitle,
   viewerQuestion,
   viewerAuthor,
+  fullBody = false,
+  facingYaw = 0,
+  isWalking = false,
+  altAnimationUrl,
+  useAltAnimation = false,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
-  const stateRef = useRef({ mouthOpen, emotion, isSpeaking, isSinging });
+  const stateRef = useRef({ mouthOpen, emotion, isSpeaking, isSinging, facingYaw, isWalking, useAltAnimation });
   const [vrmLoaded, setVrmLoaded] = useState(false);
   const [vrmStatus, setVrmStatus] = useState<"loading" | "loaded" | "error">("loading");
   const [loadPct, setLoadPct] = useState<number>(0);
 
   useEffect(() => {
-    stateRef.current = { mouthOpen, emotion, isSpeaking, isSinging };
-  }, [mouthOpen, emotion, isSpeaking, isSinging]);
+    stateRef.current = { mouthOpen, emotion, isSpeaking, isSinging, facingYaw, isWalking, useAltAnimation };
+  }, [mouthOpen, emotion, isSpeaking, isSinging, facingYaw, isWalking, useAltAnimation]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -135,10 +145,13 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
 
     // Try loading VRM or Avaturn GLB model with automatic retries
     let activeVrm: VRM | null = null;
+    let glbScene: THREE.Object3D | null = null;
     let glbMixer: THREE.AnimationMixer | null = null;
     let glbActionA: THREE.AnimationAction | null = null;
     let glbActionB: THREE.AnimationAction | null = null;
+    let glbActionAlt: THREE.AnimationAction | null = null;
     let glbActiveAction: THREE.AnimationAction | null = null;
+    let currentUseAlt = false;
     let glbClipDuration = 0;
     let smoothGlbMouth = 0;
     const glbMorphMeshes: THREE.Mesh[] = [];
@@ -180,19 +193,36 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
               glbClipDuration = clipA.duration;
               glbActionA = glbMixer.clipAction(clipA);
               glbActionB = glbMixer.clipAction(clipB);
-              glbActionA.setLoop(THREE.LoopOnce, 1);
-              glbActionB.setLoop(THREE.LoopOnce, 1);
-              glbActionA.clampWhenFinished = true;
-              glbActionB.clampWhenFinished = true;
-              glbActionA.play();
-              glbActiveAction = glbActionA;
+              if (fullBody) {
+                glbActionA.setLoop(THREE.LoopRepeat, Infinity);
+                glbActionA.play();
+                glbActiveAction = glbActionA;
+                if (altAnimationUrl) {
+                  loader.load(altAnimationUrl, (altGltf) => {
+                    if (disposed || !glbMixer || !altGltf.animations?.length) return;
+                    glbActionAlt = glbMixer.clipAction(altGltf.animations[0]);
+                    glbActionAlt.setLoop(THREE.LoopRepeat, Infinity);
+                  });
+                }
+              } else {
+                glbActionA.setLoop(THREE.LoopOnce, 1);
+                glbActionB.setLoop(THREE.LoopOnce, 1);
+                glbActionA.clampWhenFinished = true;
+                glbActionB.clampWhenFinished = true;
+                glbActionA.play();
+                glbActiveAction = glbActionA;
+              }
             }
-            if (glbBones.Head) {
+            if (fullBody) {
+              camera.position.set(0, 0.96, 3.9);
+              camera.lookAt(0, 0.92, 0);
+            } else if (glbBones.Head) {
               const hp = new THREE.Vector3();
               glbBones.Head.getWorldPosition(hp);
               camera.position.set(0, hp.y - 0.28, 2.75);
               camera.lookAt(0, hp.y - 0.38, 0);
             }
+            glbScene = gltf.scene;
             scene.remove(fallbackGroup);
             scene.add(gltf.scene);
             setVrmLoaded(true);
@@ -264,7 +294,7 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
     const animate = () => {
       const delta = clock.getDelta();
       const elapsed = clock.elapsedTime;
-      const { mouthOpen: mOpen, emotion: emo, isSpeaking: speaking, isSinging: singing } = stateRef.current;
+      const { mouthOpen: mOpen, emotion: emo, isSpeaking: speaking, isSinging: singing, facingYaw: targetYaw, isWalking: walking, useAltAnimation: wantAlt } = stateRef.current;
 
       const targetHex = EMOTION_HEX[emo] || 0x60a5fa;
       glowMat.color.lerp(new THREE.Color(targetHex), 0.08);
@@ -533,9 +563,33 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
 
         activeVrm.update(delta);
       } else if (glbMorphMeshes.length > 0 || glbMixer) {
+        if (glbScene) {
+          glbScene.rotation.y += (targetYaw - glbScene.rotation.y) * 0.12;
+        }
         if (glbMixer) {
+          if (glbActionAlt && glbActionA && wantAlt !== currentUseAlt) {
+            currentUseAlt = wantAlt;
+            const nextAct = wantAlt ? glbActionAlt : glbActionA;
+            nextAct.paused = false;
+            nextAct.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play();
+            if (glbActiveAction && glbActiveAction !== nextAct) {
+              glbActiveAction.crossFadeTo(nextAct, 0.35, false);
+            }
+            glbActiveAction = nextAct;
+          }
+          if (wantAlt && !glbActionAlt && glbActionA) {
+            // Wait in place if alt animation (model 5) is still downloading
+            glbActionA.paused = true;
+          } else if (!wantAlt && glbActionA && glbActionA.paused) {
+            glbActionA.paused = false;
+          }
+          const playingWalk = walking && !currentUseAlt && !wantAlt;
+          glbMixer.timeScale = playingWalk ? 0.9 : 1.0;
           glbMixer.update(delta);
-          if (glbActiveAction && glbClipDuration > 0.6 && glbActiveAction.time >= glbClipDuration - 0.4) {
+          if (fullBody && playingWalk && glbActionA && glbActionA.time >= 1.16) {
+            glbActionA.time = glbActionA.time % 1.16;
+          }
+          if (!fullBody && glbActiveAction && glbClipDuration > 0.6 && glbActiveAction.time >= glbClipDuration - 0.4) {
             const nextAction = glbActiveAction === glbActionA ? glbActionB : glbActionA;
             if (nextAction) {
               nextAction.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play();
