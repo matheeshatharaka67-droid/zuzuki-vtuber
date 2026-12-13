@@ -99,6 +99,29 @@ export default function App() {
   const [useAltAnim, setUseAltAnim] = useState<boolean>(false);
 
   useEffect(() => {
+    if (!isOverlay || walkActive) return;
+    if (isSpeaking) {
+      setPauseAnimUrl("/animations/model (6).glb");
+      return;
+    }
+    let pausesSinceRare = 0;
+    const scheduleNext = () => {
+      const delay = 7000 + Math.random() * 9000;
+      return window.setTimeout(() => {
+        pausesSinceRare += 1;
+        setPauseAnimUrl((prev) => {
+          const picked = pickRandomPauseAnim(prev, pausesSinceRare);
+          if (picked.resetRare) pausesSinceRare = 0;
+          return picked.url;
+        });
+        timerId = scheduleNext();
+      }, delay);
+    };
+    let timerId = scheduleNext();
+    return () => window.clearTimeout(timerId);
+  }, [isOverlay, walkActive, isSpeaking]);
+
+  useEffect(() => {
     if (!walkActive) return;
     let rafId = 0;
     const step = (ts: number) => {
@@ -582,6 +605,8 @@ export default function App() {
           isSpeaking={isSpeaking}
           isSinging={isSinging}
           vrmUrl={vrmUrl}
+          altAnimationUrl={pauseAnimUrl}
+          useAltAnimation={true}
           showSubtitle={false}
         />
       </div>
