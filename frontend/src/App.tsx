@@ -181,12 +181,16 @@ export default function App() {
       if (nextAlt !== st.lastAlt) {
         st.lastAlt = nextAlt;
         if (nextAlt) {
-          st.pausesSinceRare += 1;
-          setPauseAnimUrl((prev) => {
-            const picked = pickRandomPauseAnim(prev, st.pausesSinceRare);
-            if (picked.resetRare) st.pausesSinceRare = 0;
-            return picked.url;
-          });
+          if (isSpeaking) {
+            setPauseAnimUrl("/animations/model (6).glb");
+          } else {
+            st.pausesSinceRare += 1;
+            setPauseAnimUrl((prev) => {
+              const picked = pickRandomPauseAnim(prev, st.pausesSinceRare);
+              if (picked.resetRare) st.pausesSinceRare = 0;
+              return picked.url;
+            });
+          }
         }
         setUseAltAnim(nextAlt);
       }
