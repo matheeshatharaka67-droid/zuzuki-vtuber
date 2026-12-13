@@ -562,7 +562,7 @@ export default function App() {
               emotion={emotion}
               isSpeaking={isSpeaking}
               isSinging={isSinging}
-              vrmUrl="/animations/model (7).glb"
+              vrmUrl={vrmUrl}
               altAnimationUrl={pauseAnimUrl}
               useAltAnimation={useAltAnim || isSpeaking}
               showSubtitle={false}
