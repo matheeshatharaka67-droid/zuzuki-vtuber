@@ -44,7 +44,7 @@ function pickRandomPauseAnim(prev: string, pausesSinceRare: number): { url: stri
 export default function App() {
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
   const isOverlay = params.get("mode") === "overlay";
-  const walkActive = isOverlay && params.get("walk") !== "0";
+  const walkActive = isOverlay && params.get("walk") === "1";
   const initialChannel = params.get("channel") || "demo";
 
   const [channel, setChannel] = useState(initialChannel);
