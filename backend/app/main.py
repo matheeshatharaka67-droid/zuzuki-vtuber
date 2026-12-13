@@ -1,13 +1,15 @@
 import asyncio
 import os
+import re
 import subprocess
 import sys
+import time
 from collections import defaultdict
 from pathlib import Path
 import httpx
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -50,6 +52,7 @@ class ConnectionManager:
 
 
 manager = ConnectionManager()
+channel_volumes: dict[str, float] = {}
 
 
 class SimulateChatRequest(BaseModel):
@@ -76,6 +79,11 @@ class DirectSpeakRequest(BaseModel):
     channel: str = "demo"
     text: str
     emotion: str = "happy"
+
+
+class VolumeRequest(BaseModel):
+    channel: str = "demo"
+    volume: float = 1.0
 
 
 class SingPlayRequest(BaseModel):
@@ -137,6 +145,7 @@ async def health() -> dict:
 async def websocket_endpoint(websocket: WebSocket, channel: str) -> None:
     await manager.connect(channel, websocket)
     try:
+        await websocket.send_json({"type": "volume", "channel": channel, "volume": channel_volumes.get(channel, 1.0)})
         while True:
             # Keep connection alive; clients can also send ping
             await websocket.receive_text()
@@ -183,6 +192,14 @@ async def direct_speak(req: DirectSpeakRequest) -> dict:
     return {"ok": True, "text": text, "emotion": payload["emotion"]}
 
 
+@app.post("/api/volume")
+async def set_volume(req: VolumeRequest) -> dict:
+    vol = max(0.0, min(2.0, float(req.volume)))
+    channel_volumes[req.channel] = vol
+    await manager.broadcast(req.channel, {"type": "volume", "channel": req.channel, "volume": vol})
+    return {"ok": True, "volume": vol}
+
+
 @app.post("/api/sing/play")
 async def sing_play(req: SingPlayRequest) -> dict:
     if not req.audio_base64:
@@ -209,6 +226,52 @@ async def sing_play(req: SingPlayRequest) -> dict:
 async def sing_stop(req: SingStopRequest) -> dict:
     await manager.broadcast(req.channel, {"type": "stop_sing", "channel": req.channel})
     return {"ok": True}
+
+
+UPLOADED_AVATARS_DIR = Path(__file__).resolve().parent.parent / "uploaded_avatars"
+
+
+def _avatar_path_for(channel: str) -> Path:
+    safe = re.sub(r"[^a-zA-Z0-9_-]", "_", channel or "demo") or "demo"
+    return UPLOADED_AVATARS_DIR / f"{safe}.vrm"
+
+
+@app.post("/api/avatar/upload")
+async def upload_avatar(request: Request, channel: str = "demo") -> dict:
+    data = await request.body()
+    if not data:
+        return {"ok": False, "error": "Empty file"}
+    UPLOADED_AVATARS_DIR.mkdir(parents=True, exist_ok=True)
+    target = _avatar_path_for(channel)
+    target.write_bytes(data)
+    version = int(time.time() * 1000)
+    url = f"/api/avatar/file?channel={channel}&v={version}"
+    await manager.broadcast(
+        channel,
+        {"type": "avatar_updated", "channel": channel, "url": url},
+    )
+    return {"ok": True, "url": url, "size": len(data)}
+
+
+@app.get("/api/avatar/current")
+async def current_avatar(channel: str = "demo") -> dict:
+    target = _avatar_path_for(channel)
+    if target.is_file():
+        version = int(target.stat().st_mtime * 1000)
+        return {"ok": True, "url": f"/api/avatar/file?channel={channel}&v={version}"}
+    return {"ok": True, "url": None}
+
+
+@app.get("/api/avatar/file")
+async def get_avatar_file(channel: str = "demo") -> Response:
+    target = _avatar_path_for(channel)
+    if not target.is_file():
+        return Response(status_code=404)
+    return FileResponse(
+        target,
+        media_type="model/gltf-binary",
+        headers={"Cache-Control": "public, max-age=604800"},
+    )
 
 
 @app.post("/api/youtube/start")

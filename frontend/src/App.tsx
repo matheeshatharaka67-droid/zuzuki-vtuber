@@ -27,6 +27,7 @@ export default function App() {
   const [channel, setChannel] = useState(initialChannel);
   const [connected, setConnected] = useState(false);
   const [audioUnlocked, setAudioUnlocked] = useState(false);
+  const [volume, setVolume] = useState<number>(1.0);
   const [vrmUrl, setVrmUrl] = useState<string>("/avatar.vrm");
   const [mouthOpen, setMouthOpen] = useState(0);
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -58,6 +59,20 @@ export default function App() {
   const queueRef = useRef<SpeakPayload[]>([]);
   const playingRef = useRef(false);
   const audioCtxRef = useRef<AudioContext | null>(null);
+  const volumeRef = useRef<number>(1.0);
+  const gainNodeRef = useRef<GainNode | null>(null);
+
+  const applyVolumeLocally = (vol: number) => {
+    const clamped = Math.max(0, Math.min(2, vol));
+    setVolume(clamped);
+    volumeRef.current = clamped;
+    if (gainNodeRef.current) {
+      gainNodeRef.current.gain.value = clamped * 1.5;
+    }
+    if (currentAudioRef.current) {
+      currentAudioRef.current.volume = Math.min(1, clamped);
+    }
+  };
   const currentAudioRef = useRef<HTMLAudioElement | null>(null);
   const currentAudioUrlRef = useRef<string | null>(null);
   const currentRafRef = useRef<number>(0);
@@ -191,7 +206,8 @@ export default function App() {
         const source = ctx.createMediaElementSource(audio);
         const analyser = ctx.createAnalyser();
         const gainNode = ctx.createGain();
-        gainNode.gain.value = 1.5;
+        gainNode.gain.value = volumeRef.current * 1.5;
+        gainNodeRef.current = gainNode;
         analyser.fftSize = 256;
         analyser.smoothingTimeConstant = 0.2;
         source.connect(analyser);
@@ -215,6 +231,8 @@ export default function App() {
         };
         updateMouth();
       } else {
+        gainNodeRef.current = null;
+        audio.volume = Math.min(1, volumeRef.current);
         // Fallback mouth animation if AudioContext is still suspended
         const updateMouth = () => {
           setMouthOpen(0.25 + Math.random() * 0.45);
@@ -273,6 +291,10 @@ export default function App() {
         try {
           const data = JSON.parse(ev.data);
           if (data.tts_quota) setTtsQuota(data.tts_quota);
+          if (data.type === "volume" && typeof data.volume === "number") {
+            applyVolumeLocally(data.volume);
+            return;
+          }
           if (data.type === "avatar_updated" && data.url) {
             const resolved = data.url.startsWith("http") ? data.url : `${API_BASE}${data.url}`;
             setVrmUrl(resolved);
@@ -479,6 +501,39 @@ export default function App() {
             >
               {audioUnlocked ? "🔊 Sound On" : "🔇 Enable Sound"}
             </button>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "6px",
+                padding: "3px 10px",
+                borderRadius: "999px",
+                background: "rgba(30,41,59,0.7)",
+                border: "1px solid rgba(148,163,184,0.25)",
+              }}
+              title="Dashboard & Live OBS Volume"
+            >
+              <span style={{ fontSize: "11px", color: "#cbd5e1", fontWeight: 600 }}>
+                {Math.round(volume * 100)}%
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={2}
+                step={0.05}
+                value={volume}
+                onChange={(e) => {
+                  const next = parseFloat(e.target.value);
+                  applyVolumeLocally(next);
+                  fetch(`${API_BASE}/api/volume`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ channel, volume: next }),
+                  }).catch(() => {});
+                }}
+                style={{ width: "76px", accentColor: "#38bdf8", cursor: "pointer" }}
+              />
+            </div>
             <span style={{ fontSize: "12px", padding: "4px 10px", borderRadius: "999px", background: connected ? "rgba(34,197,94,0.2)" : "rgba(239,68,68,0.2)", color: connected ? "#4ade80" : "#f87171" }}>
               {connected ? "● Connected" : "○ Reconnecting..."}
             </span>
