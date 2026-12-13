@@ -214,8 +214,8 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
               }
             }
             if (fullBody) {
-              camera.position.set(0, 0.96, 3.9);
-              camera.lookAt(0, 0.92, 0);
+              camera.position.set(0, 0.98, 3.55);
+              camera.lookAt(0, 0.95, 0);
             } else if (glbBones.Head) {
               const hp = new THREE.Vector3();
               glbBones.Head.getWorldPosition(hp);
@@ -584,7 +584,7 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
             glbActionA.paused = false;
           }
           const playingWalk = walking && !currentUseAlt && !wantAlt;
-          glbMixer.timeScale = playingWalk ? 0.9 : 1.0;
+          glbMixer.timeScale = playingWalk ? 1.2 : 1.0;
           glbMixer.update(delta);
           if (fullBody && playingWalk && glbActionA && glbActionA.time >= 1.16) {
             glbActionA.time = glbActionA.time % 1.16;
