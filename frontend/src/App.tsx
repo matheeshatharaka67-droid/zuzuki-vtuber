@@ -101,7 +101,7 @@ export default function App() {
       } else {
         nextAlt = false;
         const prevX = st.x;
-        st.x += st.dir * 145 * dt;
+        st.x += st.dir * 115 * dt;
         const crossedMid =
           !st.midTriggered &&
           ((st.dir === 1 && prevX < midX && st.x >= midX) ||
