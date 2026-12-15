@@ -93,11 +93,15 @@ export const Avatar3D: React.FC<Avatar3DProps> = ({
 
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    } catch (err) {
-      console.error("WebGLRenderer init failed:", err);
-      setVrmStatus("error");
-      return;
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, failIfMajorPerformanceCaveat: false });
+    } catch {
+      try {
+        renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, failIfMajorPerformanceCaveat: false });
+      } catch (err) {
+        console.error("WebGLRenderer init failed:", err);
+        setVrmStatus("error");
+        return;
+      }
     }
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
