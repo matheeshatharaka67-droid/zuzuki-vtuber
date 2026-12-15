@@ -108,6 +108,10 @@ class AIBrain:
         self._last_reply_at: dict[str, float] = {}
         self._memory_file = Path(__file__).resolve().parents[1] / "data" / "chat_memory.json"
         self._memory: dict[str, list[str]] = self._load_memory()
+        self._live_stats: dict[str, dict[str, str]] = {}
+
+    def set_live_stats(self, channel: str, stats: dict[str, str]) -> None:
+        self._live_stats[channel] = stats
 
     def _load_memory(self) -> dict[str, list[str]]:
         try:
@@ -276,7 +280,18 @@ class AIBrain:
 
         memory_lines = "\n".join(self._memory.get(channel, [])[-20:])
         history_lines = "\n".join(self._history[channel])
+        stats = self._live_stats.get(channel, {})
         user_content = ""
+        if stats:
+            parts = []
+            if stats.get("channel_name"):
+                parts.append(f"Channel: {stats['channel_name']}")
+            if stats.get("subscribers"):
+                parts.append(f"Subscribers: {stats['subscribers']}")
+            if stats.get("viewers"):
+                parts.append(f"Watching live now: {stats['viewers']}")
+            if parts:
+                user_content += f"Live stream stats: {', '.join(parts)}\n\n"
         if memory_lines:
             user_content += f"Chat memory (things viewers said/taught earlier):\n{memory_lines}\n\n"
         if history_lines:

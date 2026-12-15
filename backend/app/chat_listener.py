@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import re
+import urllib.request
 from typing import Awaitable, Callable
 import pytchat
 from app.ai_brain import ai_brain, is_abusive_message, is_likely_question_or_mention
@@ -26,6 +27,34 @@ class YouTubeChatManager:
     def __init__(self) -> None:
         self._tasks: dict[str, asyncio.Task] = {}
         self._stop_flags: dict[str, bool] = {}
+
+    def _fetch_youtube_stats_sync(self, video_id: str) -> dict[str, str]:
+        stats: dict[str, str] = {}
+        try:
+            url = f"https://www.youtube.com/watch?v={video_id}"
+            req = urllib.request.Request(
+                url,
+                headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"},
+            )
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                html = resp.read().decode("utf-8", errors="ignore")
+            m_name = re.search(r'"ownerChannelName":"([^"]+)"', html)
+            if m_name:
+                stats["channel_name"] = m_name.group(1)
+            m_sub = re.search(
+                r'"subscriberCountText":\{"accessibility":\{"accessibilityData":\{"label":"([^"]+)"',
+                html,
+            ) or re.search(r'"subscriberCountText":\{"simpleText":"([^"]+)"', html)
+            if m_sub:
+                stats["subscribers"] = m_sub.group(1)
+            m_view = re.search(
+                r'"viewCount":\{"runs":\[\{"text":"([^"]+)"', html
+            ) or re.search(r'"isLive":true.*?"text":"([\d,]+)\s+watching"', html)
+            if m_view:
+                stats["viewers"] = m_view.group(1)
+        except Exception as exc:
+            logger.debug("Failed to fetch YouTube stats for %s: %s", video_id, exc)
+        return stats
 
     def is_running(self, channel: str) -> bool:
         task = self._tasks.get(channel)
@@ -64,12 +93,25 @@ class YouTubeChatManager:
         cooldown_seconds: float,
     ) -> None:
         last_processed = 0.0
+        last_stats_fetch = 0.0
         while not self._stop_flags.get(channel, False):
             try:
+                now_loop = asyncio.get_event_loop().time()
+                if now_loop - last_stats_fetch >= 30.0:
+                    last_stats_fetch = now_loop
+                    stats = await asyncio.to_thread(self._fetch_youtube_stats_sync, video_id)
+                    if stats:
+                        ai_brain.set_live_stats(channel, stats)
                 chat = await asyncio.to_thread(
                     pytchat.create, video_id=video_id, interruptable=False
                 )
                 while chat.is_alive() and not self._stop_flags.get(channel, False):
+                    now_inner = asyncio.get_event_loop().time()
+                    if now_inner - last_stats_fetch >= 30.0:
+                        last_stats_fetch = now_inner
+                        stats = await asyncio.to_thread(self._fetch_youtube_stats_sync, video_id)
+                        if stats:
+                            ai_brain.set_live_stats(channel, stats)
                     items = await asyncio.to_thread(lambda: list(chat.get().sync_items()))
                     # Process at most the latest 4 items in a batch to avoid backlog lag
                     for item in items[-4:]:
