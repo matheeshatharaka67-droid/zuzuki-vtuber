@@ -353,6 +353,8 @@ async def start_tunnel() -> dict:
             str(cf_exe),
             "tunnel",
             "--no-autoupdate",
+            "--protocol",
+            "http2",
             "--metrics",
             "127.0.0.1:20241",
             "--url",
