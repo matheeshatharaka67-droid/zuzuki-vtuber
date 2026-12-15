@@ -26,5 +26,5 @@ echo   Dashboard eke Get Link / Copy click karanna!
 echo ============================================================
 echo.
 
-"%~dp0cloudflared.exe" tunnel --no-autoupdate --metrics 127.0.0.1:20241 --url http://localhost:5173
+"%~dp0cloudflared.exe" tunnel --no-autoupdate --protocol http2 --metrics 127.0.0.1:20241 --url http://localhost:5173
 pause
