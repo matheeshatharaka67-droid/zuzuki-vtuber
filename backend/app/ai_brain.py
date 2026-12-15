@@ -27,13 +27,15 @@ AUTHOR_NICKNAMES: dict[str, str] = {
     "shashmikatharuneth": "බිත්තරය",
     "loop14l": "ගොටුකොලයා",
     "kaushi.quotes": "ආච්චී",
-    "tashi________00-y5k": "ටශී",
     "gamingsasiya22": "යටිපතුල් ලෙව කන එකා",
+}
+
+IGNORED_AUTHORS: set[str] = {
+    "tashi________00-y5k",
 }
 
 CUSTOM_WELCOMES: dict[str, str] = {
     "gamingsasiya22": "ආ කෙල්ලෙක් නැති එකා කොහොමද ඔයාට!",
-    "tashi________00-y5k": "ටශී, අපේ ලයිව් එකට සාදරයෙන් පිළිගන්නවා!",
 }
 
 
@@ -250,6 +252,9 @@ class AIBrain:
         )
 
         author_key = author.strip().lstrip("@").lower()
+        if author.strip().lstrip("@").lower() in IGNORED_AUTHORS:
+            return {"should_reply": False, "emotion": "neutral", "text": ""}
+
         display_author = resolve_author_name(author)
         is_new_viewer = (
             not is_event
