@@ -256,12 +256,8 @@ class AIBrain:
             return {"should_reply": False, "emotion": "neutral", "text": ""}
 
         display_author = resolve_author_name(author)
-        is_new_viewer = (
-            not is_event
-            and not mod_type
-            and bool(author_key)
-            and author_key not in self._welcomed_authors[channel]
-        )
+        # Auto-welcome disabled for now
+        is_new_viewer = False
         if not is_event and author_key:
             self._welcomed_authors[channel].add(author_key)
 
